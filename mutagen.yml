@@ -1,0 +1,28 @@
+# ──────────────────────────────────────────────
+# Repository Guard Sentinel — Mutagen 동기화 설정
+# M1 Max 워크스테이션 ↔ 배포 서버 간 코드 동기화
+# ──────────────────────────────────────────────
+
+sync:
+  defaults:
+    flushOnCreate: true
+    ignore:
+      vcs: true
+      paths:
+        - "/__pycache__"
+        - "/.venv"
+        - "/logs"
+        - "/.git"
+        - "/.DS_Store"
+        - "*.pyc"
+        - "/.env"
+        - "/config/assets/internal_assets.yaml"
+        - "/.mypy_cache"
+        - "/.pytest_cache"
+        - "/.ruff_cache"
+
+  # 배포 서버 동기화 프로필
+  sentinel-sync:
+    alpha: "/path/to/project/srv/repo-guard-sentinel"
+    beta: "macmini:/srv/repo-guard-sentinel"
+    mode: "two-way-resolved"

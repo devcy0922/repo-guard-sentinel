@@ -1,0 +1,60 @@
+# ──────────────────────────────────────────────
+# Repository Guard Sentinel — Dockerfile
+# AI 코딩 에이전트의 코드 변경사항을 검증하는 보안 서비스
+# ──────────────────────────────────────────────
+
+FROM python:3.11-slim AS base
+
+# 메타데이터 라벨
+LABEL maintainer="sentinel-team"
+LABEL description="Repository Guard Sentinel — AI 코드 변경 검증 서비스"
+LABEL version="0.1.0"
+
+# 시스템 패키지 설치 (최소화)
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        curl \
+        git \
+    && rm -rf /var/lib/apt/lists/*
+
+# 비root 사용자 생성
+RUN groupadd --gid 1000 sentinel && \
+    useradd --uid 1000 --gid sentinel --create-home sentinel
+
+WORKDIR /app
+
+# 의존성 먼저 설치 (레이어 캐시 최적화)
+COPY requirements.txt .
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r requirements.txt
+
+# 소스 코드 복사
+COPY sentinel/ ./sentinel/
+COPY config/ ./config/
+COPY pyproject.toml ./
+
+# 소유권 설정
+RUN chown -R sentinel:sentinel /app
+
+# 비root 사용자로 전환
+USER sentinel
+
+# 환경변수 기본값
+ENV SENTINEL_PORT=8300
+ENV DEFAULT_LLM_PROVIDER=mock
+ENV LOG_LEVEL=INFO
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+
+EXPOSE 8300
+
+# 헬스체크
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD curl -f http://localhost:8300/health || exit 1
+
+# uvicorn으로 앱 기동
+CMD ["python", "-m", "uvicorn", "sentinel.main:app", \
+     "--host", "0.0.0.0", \
+     "--port", "8300", \
+     "--workers", "1", \
+     "--log-level", "info"]

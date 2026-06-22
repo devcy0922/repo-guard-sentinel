@@ -1,0 +1,214 @@
+"""에이전트 피드백 포맷터.
+
+ScanResult를 AI 코딩 에이전트가 파싱 가능한 형태,
+마크다운 리포트, JSON 등 다양한 포맷으로 변환합니다.
+
+이 모듈은 sentinel.core.result의 ScanResult를 직접 사용합니다.
+API 응답(ScanResponse)으로의 변환은 endpoints.py에서 수행합니다.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from datetime import datetime, timezone
+from typing import Any
+
+from sentinel.core.result import FixSuggestion, ScanResult, Severity, Violation
+
+logger = logging.getLogger(__name__)
+
+
+def format_for_agent(result: ScanResult) -> str:
+    """AI 에이전트가 파싱 가능한 수정 지시문을 생성합니다.
+
+    에이전트가 자동으로 코드를 수정할 수 있도록
+    구조화된 한국어 지시문을 반환합니다.
+
+    Args:
+        result: 스캔 결과 (ScanResult).
+
+    Returns:
+        에이전트용 수정 지시문 문자열.
+    """
+    lines: list[str] = []
+
+    if not result.has_violations:
+        lines.append("✅ Sentinel 검증 통과 — 위반 사항 없음")
+        lines.append("")
+        lines.append("모든 검사 항목을 통과했습니다. 커밋을 진행해도 됩니다.")
+        return "\n".join(lines)
+
+    # 위반 또는 경고가 있는 경우
+    verdict_icon = "🚫" if result.verdict.value == "block" else "⚠️"
+    verdict_text = "차단됨" if result.verdict.value == "block" else "경고"
+    total = len(result.violations)
+
+    lines.append(f"{verdict_icon} Sentinel 검증 {verdict_text}: {total}건의 위반 사항")
+    lines.append("")
+
+    # 각 위반 사항별 수정 지시
+    for i, violation in enumerate(result.violations, 1):
+        severity_icon = {
+            Severity.high: "🔴",
+            Severity.medium: "🟡",
+            Severity.low: "🔵",
+            Severity.info: "⚪",
+        }.get(violation.severity, "⚪")
+
+        lines.append(
+            f"## 수정 지시 {i}/{total} "
+            f"[{violation.severity.value.upper()}] {severity_icon} — {violation.title}"
+        )
+        lines.append(f"파일: {violation.file}")
+        if violation.line is not None:
+            lines.append(f"라인: {violation.line}")
+        lines.append(f"현재값: `{violation.current_value}`")
+        lines.append(f"이유: {violation.reason}")
+        if violation.rule_id:
+            lines.append(f"규칙: {violation.rule_id}")
+        lines.append(f"탐지 출처: {violation.source}")
+        lines.append("")
+
+    # 수정 제안이 있으면 추가
+    if result.fixes:
+        lines.append("---")
+        lines.append("🔧 수정안:")
+        lines.append("")
+        for fix in result.fixes:
+            lines.append(f"  파일: {fix.file}:{fix.line}")
+            lines.append(f"  현재값: `{fix.current_value}`")
+            lines.append(f"  수정안: `{fix.suggested_value}`")
+            lines.append(f"  지시: {fix.instruction}")
+            lines.append("")
+
+    lines.append("---")
+    lines.append("위 수정 사항을 적용한 후 `sentinel scan`을 다시 실행하세요.")
+
+    return "\n".join(lines)
+
+
+def format_as_markdown(result: ScanResult) -> str:
+    """마크다운 형식의 상세 리포트를 생성합니다.
+
+    사람이 읽기 좋은 마크다운 문서로 스캔 결과를 정리합니다.
+
+    Args:
+        result: 스캔 결과.
+
+    Returns:
+        마크다운 리포트 문자열.
+    """
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+    lines: list[str] = [
+        "# 🛡️ Repository Guard Sentinel — 스캔 리포트",
+        "",
+        f"> 생성 시각: {now}",
+        "",
+        f"## 판정: **{result.verdict.value.upper()}**",
+        "",
+        "| 항목 | 값 |",
+        "|------|------|",
+        f"| 판정 | **{result.verdict.value.upper()}** |",
+        f"| 총 위반 수 | {len(result.violations)} |",
+        f"| 스캔 파일 수 | {result.stats.files_scanned} |",
+        f"| LLM 호출 수 | {result.stats.llm_calls} |",
+        f"| 소요 시간 | {result.stats.duration_ms}ms |",
+        "",
+    ]
+
+    # 위반 사항 상세
+    if result.violations:
+        lines.append("## 위반 사항 상세")
+        lines.append("")
+
+        for i, v in enumerate(result.violations, 1):
+            severity_icon = {
+                Severity.high: "🔴",
+                Severity.medium: "🟡",
+                Severity.low: "🔵",
+                Severity.info: "⚪",
+            }.get(v.severity, "⚪")
+
+            lines.append(f"### {i}. {severity_icon} {v.title}")
+            lines.append("")
+            lines.append(f"- **심각도**: {v.severity.value}")
+            lines.append(f"- **파일**: `{v.file}`")
+            if v.line is not None:
+                lines.append(f"- **줄**: {v.line}")
+            lines.append(f"- **현재값**: `{v.current_value}`")
+            lines.append(f"- **이유**: {v.reason}")
+            if v.rule_id:
+                lines.append(f"- **규칙**: {v.rule_id}")
+            lines.append("")
+    else:
+        lines.append("## ✅ 위반 사항 없음")
+        lines.append("")
+        lines.append("모든 검사 항목을 통과했습니다.")
+        lines.append("")
+
+    # 수정 제안
+    if result.fixes:
+        lines.append("## 🔧 수정 제안")
+        lines.append("")
+        lines.append("| 파일 | 줄 | 현재값 | 수정안 |")
+        lines.append("|------|-----|--------|--------|")
+        for fix in result.fixes:
+            lines.append(
+                f"| `{fix.file}` | {fix.line} "
+                f"| `{fix.current_value}` | `{fix.suggested_value}` |"
+            )
+        lines.append("")
+
+    lines.append("---")
+    lines.append("*Generated by Repository Guard Sentinel*")
+
+    return "\n".join(lines)
+
+
+def format_as_json(result: ScanResult) -> dict[str, Any]:
+    """JSON 직렬화 가능한 딕셔너리로 변환합니다.
+
+    Args:
+        result: 스캔 결과.
+
+    Returns:
+        JSON 직렬화 가능한 딕셔너리.
+    """
+    return {
+        "verdict": result.verdict.value,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "violations": [
+            {
+                "severity": v.severity.value,
+                "title": v.title,
+                "file": v.file,
+                "line": v.line,
+                "current_value": v.current_value,
+                "reason": v.reason,
+                "rule_id": v.rule_id,
+                "source": v.source,
+            }
+            for v in result.violations
+        ],
+        "fixes": (
+            [
+                {
+                    "file": f.file,
+                    "line": f.line,
+                    "current_value": f.current_value,
+                    "suggested_value": f.suggested_value,
+                    "instruction": f.instruction,
+                }
+                for f in result.fixes
+            ]
+            if result.fixes
+            else None
+        ),
+        "stats": {
+            "duration_ms": result.stats.duration_ms,
+            "files_scanned": result.stats.files_scanned,
+            "llm_calls": result.stats.llm_calls,
+        },
+    }

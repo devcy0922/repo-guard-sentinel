@@ -1,0 +1,300 @@
+#!/usr/bin/env bash
+# ──────────────────────────────────────────────
+# Repository Guard Sentinel — CLI 클라이언트
+# AI 코딩 에이전트의 코드 변경사항을 검증하는 CLI 도구
+#
+# 사용법:
+#   sentinel scan [workspace_path]      # 워크스페이스 스캔
+#   sentinel scan-diff                  # git diff 기반 스캔
+#   sentinel init [policy_type]         # 정책 템플릿 다운로드
+#   sentinel install-skill              # AI 에이전트 스킬 설치
+#   sentinel health                     # 서버 상태 확인
+# ──────────────────────────────────────────────
+
+set -euo pipefail
+
+# --- 기본 설정 ---
+SENTINEL_URL="${SENTINEL_URL:-http://localhost:8300}"
+SENTINEL_TOKEN="${SENTINEL_TOKEN:-}"
+SENTINEL_OUTPUT="${SENTINEL_OUTPUT:-text}"  # text, json, markdown
+
+# --- 색상 코드 ---
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+# --- 유틸리티 함수 ---
+
+_log_info() {
+    echo -e "${BLUE}ℹ️  $*${NC}" >&2
+}
+
+_log_success() {
+    echo -e "${GREEN}✅ $*${NC}" >&2
+}
+
+_log_warn() {
+    echo -e "${YELLOW}⚠️  $*${NC}" >&2
+}
+
+_log_error() {
+    echo -e "${RED}❌ $*${NC}" >&2
+}
+
+_auth_header() {
+    if [[ -n "${SENTINEL_TOKEN}" ]]; then
+        echo "-H" "Authorization: Bearer ${SENTINEL_TOKEN}"
+    fi
+}
+
+_check_server() {
+    if ! curl -sf "${SENTINEL_URL}/health" > /dev/null 2>&1; then
+        _log_error "Sentinel 서버에 연결할 수 없습니다: ${SENTINEL_URL}"
+        _log_error "서버가 실행 중인지 확인하세요."
+        exit 1
+    fi
+}
+
+# --- 서브커맨드: scan ---
+cmd_scan() {
+    local workspace="${1:-.}"
+    workspace="$(cd "${workspace}" && pwd)"
+
+    _log_info "워크스페이스 스캔: ${workspace}"
+    _check_server
+
+    local response
+    response=$(curl -sf \
+        -X POST "${SENTINEL_URL}/api/v1/scan" \
+        -H "Content-Type: application/json" \
+        $(_auth_header) \
+        -d "{\"workspace\": \"${workspace}\", \"mode\": \"full\", \"auto_fix\": true}" \
+        2>&1) || {
+        _log_error "스캔 요청 실패"
+        exit 1
+    }
+
+    _display_result "${response}"
+}
+
+# --- 서브커맨드: scan-diff ---
+cmd_scan_diff() {
+    _log_info "Git diff 기반 스캔 실행"
+    _check_server
+
+    local diff_text
+    diff_text=$(git diff HEAD 2>/dev/null || git diff 2>/dev/null || echo "")
+
+    if [[ -z "${diff_text}" ]]; then
+        _log_warn "변경된 diff가 없습니다."
+        exit 0
+    fi
+
+    _log_info "Diff 크기: $(echo "${diff_text}" | wc -l) 줄"
+
+    # JSON 안전 이스케이프를 위해 jq 사용 (없으면 python 폴백)
+    local escaped_diff
+    if command -v jq > /dev/null 2>&1; then
+        escaped_diff=$(echo "${diff_text}" | jq -Rs .)
+    else
+        escaped_diff=$(python3 -c "import json,sys; print(json.dumps(sys.stdin.read()))" <<< "${diff_text}")
+    fi
+
+    local response
+    response=$(curl -sf \
+        -X POST "${SENTINEL_URL}/api/v1/scan/diff" \
+        -H "Content-Type: application/json" \
+        $(_auth_header) \
+        -d "{\"diff\": ${escaped_diff}, \"mode\": \"full\", \"auto_fix\": true}" \
+        2>&1) || {
+        _log_error "스캔 요청 실패"
+        exit 1
+    }
+
+    _display_result "${response}"
+}
+
+# --- 서브커맨드: init ---
+cmd_init() {
+    local policy_type="${1:-default}"
+
+    _log_info "정책 템플릿 다운로드: ${policy_type}"
+    _check_server
+
+    local response
+    response=$(curl -sf \
+        -X GET "${SENTINEL_URL}/api/v1/policies/${policy_type}" \
+        $(_auth_header) \
+        2>&1) || {
+        _log_error "정책 다운로드 실패"
+        exit 1
+    }
+
+    # YAML 내용 추출 및 저장
+    local content
+    if command -v jq > /dev/null 2>&1; then
+        content=$(echo "${response}" | jq -r '.content')
+    else
+        content=$(python3 -c "import json,sys; print(json.loads(sys.stdin.read())['content'])" <<< "${response}")
+    fi
+
+    local output_file="sentinel.yaml"
+    echo "${content}" > "${output_file}"
+    _log_success "정책 파일 생성 완료: ${output_file}"
+}
+
+# --- 서브커맨드: install-skill ---
+cmd_install_skill() {
+    _log_info "AI 에이전트 스킬 설치 (placeholder)"
+    _log_warn "이 기능은 Phase 2에서 구현 예정입니다."
+    _log_info "현재는 수동으로 .ai/skills/ 디렉토리에 스킬을 복사하세요."
+}
+
+# --- 서브커맨드: health ---
+cmd_health() {
+    _log_info "서버 상태 확인: ${SENTINEL_URL}"
+
+    local response
+    response=$(curl -sf "${SENTINEL_URL}/health" 2>&1) || {
+        _log_error "서버에 연결할 수 없습니다."
+        exit 1
+    }
+
+    echo "${response}" | python3 -m json.tool 2>/dev/null || echo "${response}"
+    _log_success "서버 정상 동작 중"
+}
+
+# --- 결과 표시 ---
+_display_result() {
+    local response="$1"
+
+    # 판정 추출
+    local verdict
+    if command -v jq > /dev/null 2>&1; then
+        verdict=$(echo "${response}" | jq -r '.verdict')
+    else
+        verdict=$(python3 -c "import json,sys; print(json.loads(sys.stdin.read())['verdict'])" <<< "${response}")
+    fi
+
+    # 출력 형식에 따라 분기
+    case "${SENTINEL_OUTPUT}" in
+        json)
+            echo "${response}" | python3 -m json.tool 2>/dev/null || echo "${response}"
+            ;;
+        markdown)
+            if command -v jq > /dev/null 2>&1; then
+                echo "${response}" | jq -r '.report'
+            else
+                python3 -c "import json,sys; print(json.loads(sys.stdin.read())['report'])" <<< "${response}"
+            fi
+            ;;
+        *)
+            # 기본 텍스트 출력
+            echo ""
+            case "${verdict}" in
+                safe)
+                    _log_success "판정: SAFE — 위반 사항 없음"
+                    ;;
+                warn)
+                    _log_warn "판정: WARN — 경고 사항 있음"
+                    ;;
+                block)
+                    _log_error "판정: BLOCK — 커밋 차단"
+                    ;;
+            esac
+
+            # 위반 사항 출력
+            if command -v jq > /dev/null 2>&1; then
+                local violations_count
+                violations_count=$(echo "${response}" | jq '.violations | length')
+                if [[ "${violations_count}" -gt 0 ]]; then
+                    echo ""
+                    echo "위반 사항 (${violations_count}건):"
+                    echo "${response}" | jq -r '.violations[] | "  [\(.severity)] \(.rule): \(.description)"'
+                fi
+            fi
+            echo ""
+            ;;
+    esac
+
+    # 종료 코드 결정
+    case "${verdict}" in
+        safe|warn)
+            exit 0
+            ;;
+        block)
+            exit 1
+            ;;
+        *)
+            exit 0
+            ;;
+    esac
+}
+
+# --- 사용법 ---
+_usage() {
+    cat << EOF
+🛡️  Repository Guard Sentinel CLI
+
+사용법:
+  sentinel <command> [options]
+
+커맨드:
+  scan [path]           워크스페이스 경로 스캔 (기본값: 현재 디렉토리)
+  scan-diff             git diff 기반 스캔
+  init [type]           정책 템플릿 다운로드 (default, public, private)
+  install-skill         AI 에이전트 스킬 설치
+  health                서버 상태 확인
+
+환경변수:
+  SENTINEL_URL          서버 URL (기본값: http://localhost:8300)
+  SENTINEL_TOKEN        인증 토큰
+  SENTINEL_OUTPUT       출력 형식: text, json, markdown (기본값: text)
+
+예시:
+  sentinel scan ./my-project
+  sentinel scan-diff
+  sentinel init public
+  SENTINEL_OUTPUT=json sentinel scan .
+
+종료 코드:
+  0   safe 또는 warn (커밋 허용)
+  1   block (커밋 차단)
+EOF
+}
+
+# --- 메인 라우터 ---
+main() {
+    local command="${1:-}"
+    shift || true
+
+    case "${command}" in
+        scan)
+            cmd_scan "$@"
+            ;;
+        scan-diff)
+            cmd_scan_diff "$@"
+            ;;
+        init)
+            cmd_init "$@"
+            ;;
+        install-skill)
+            cmd_install_skill "$@"
+            ;;
+        health)
+            cmd_health "$@"
+            ;;
+        -h|--help|help|"")
+            _usage
+            ;;
+        *)
+            _log_error "알 수 없는 커맨드: ${command}"
+            _usage
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"

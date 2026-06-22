@@ -1,0 +1,154 @@
+# ──────────────────────────────────────────────
+# Repository Guard Sentinel — 퍼블릭 레포 정책
+# 오픈소스/퍼블릭 레포지토리에 적용할 엄격한 정책입니다.
+# ──────────────────────────────────────────────
+
+# 정책 메타데이터
+meta:
+  version: "0.1.0"
+  description: "퍼블릭 레포지토리용 엄격 보안 정책"
+  type: public
+
+# ────────────────────────────────────────────
+# 시크릿 유출 검사 (엄격 모드)
+# ────────────────────────────────────────────
+secrets:
+  enabled: true
+  patterns:
+    - name: api_key
+      pattern: '(?i)(api[_-]?key|apikey)\s*[=:]\s*["\x27]?[a-zA-Z0-9_\-]{16,}'
+      severity: critical
+      description: "API 키 하드코딩"
+
+    - name: secret_key
+      pattern: '(?i)(secret[_-]?key|secret)\s*[=:]\s*["\x27]?[a-zA-Z0-9_\-]{16,}'
+      severity: critical
+      description: "시크릿 키 하드코딩"
+
+    - name: password
+      pattern: '(?i)(password|passwd|pwd)\s*[=:]\s*["\x27]?[^\s"]{8,}'
+      severity: critical
+      description: "비밀번호 하드코딩"
+
+    - name: private_key
+      pattern: '-----BEGIN (RSA |EC |DSA )?PRIVATE KEY-----'
+      severity: critical
+      description: "개인 키 파일 포함"
+
+    - name: aws_key
+      pattern: 'AKIA[0-9A-Z]{16}'
+      severity: critical
+      description: "AWS Access Key ID"
+
+    - name: gcp_key
+      pattern: '(?i)("type"\s*:\s*"service_account")'
+      severity: critical
+      description: "GCP 서비스 계정 키 파일"
+
+    - name: jwt_token
+      pattern: 'eyJ[a-zA-Z0-9_-]{10,}\.eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]+'
+      severity: critical   # 퍼블릭에서는 critical로 격상
+      description: "JWT 토큰 하드코딩"
+
+    - name: connection_string
+      pattern: '(?i)(mongodb|postgres|mysql|redis)://[^\s"]{10,}'
+      severity: critical
+      description: "데이터베이스 연결 문자열 노출"
+
+    - name: slack_webhook
+      pattern: 'https://hooks\.slack\.com/services/[A-Z0-9/]+'
+      severity: critical
+      description: "Slack Webhook URL 노출"
+
+    - name: internal_hostname
+      pattern: '(?i)(\.internal|\.corp|\.local)\b'
+      severity: warning
+      description: "내부 호스트명 참조"
+
+  # 퍼블릭 레포에서는 테스트 파일도 검사
+  exclude_files:
+    - "*.example"
+    - "*.template"
+    - ".env.example"
+
+# ────────────────────────────────────────────
+# IP 주소 유출 검사 (엄격 모드)
+# ────────────────────────────────────────────
+ip_addresses:
+  enabled: true
+  blocked_ranges:
+    - "192.0.2.1/8"
+    - "192.0.2.1/12"
+    - "192.0.2.1/16"
+  # 퍼블릭에서는 최소한의 예외만 허용
+  allowed:
+    - "127.0.0.1"
+    - "0.0.0.0"
+  severity: critical   # 퍼블릭에서는 critical
+  exclude_files:
+    - "*.example"
+
+# ────────────────────────────────────────────
+# 설계 문서 정합성 검사
+# ────────────────────────────────────────────
+design_compliance:
+  enabled: false
+  design_doc_paths:
+    - "docs/architecture.md"
+    - "docs/design/*.md"
+    - "AGENTS.md"
+    - "CONTRIBUTING.md"
+  severity: warning
+
+# ────────────────────────────────────────────
+# 파일 규칙 (엄격 모드)
+# ────────────────────────────────────────────
+file_rules:
+  max_file_size_kb: 512   # 퍼블릭: 512KB 제한
+  block_binary: true       # 바이너리 파일 차단
+  blocked_extensions:
+    - ".exe"
+    - ".dll"
+    - ".so"
+    - ".key"
+    - ".pem"
+    - ".p12"
+    - ".pfx"
+    - ".jks"
+    - ".keystore"
+    - ".env"        # 퍼블릭에서는 .env 파일 자체를 차단
+    - ".sqlite"
+    - ".db"
+
+# ────────────────────────────────────────────
+# 스캔 동작 설정 (엄격 모드)
+# ────────────────────────────────────────────
+scan:
+  auto_fix: true
+  exclude_paths:
+    - ".git/"
+    - "node_modules/"
+    - "__pycache__/"
+    - ".venv/"
+    - "vendor/"
+    - "dist/"
+    - "build/"
+  thresholds:
+    # 퍼블릭: critical 1개면 즉시 차단
+    block_on_critical: 1
+    # 퍼블릭: warning 5개 이상이면 차단
+    block_on_warnings: 5
+
+# ────────────────────────────────────────────
+# 퍼블릭 전용 추가 규칙
+# ────────────────────────────────────────────
+public_rules:
+  # 라이선스 파일 존재 여부 검사
+  require_license: true
+  # README 존재 여부 검사
+  require_readme: true
+  # 사내 전용 디렉토리 차단
+  blocked_directories:
+    - "docs/internal/"
+    - ".internal/"
+    - "agents/"

@@ -1,0 +1,55 @@
+# ──────────────────────────────────────────────
+# Repository Guard Sentinel — .gitignore
+# ──────────────────────────────────────────────
+
+# Python 빌드 / 캐시
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+dist/
+build/
+*.egg-info/
+*.egg
+
+# 가상 환경
+.venv/
+venv/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 환경변수 (실제 시크릿 포함)
+.env
+.env.local
+.env.production
+
+# 로그 및 런타임 데이터
+logs/
+*.log
+
+# 내부 에셋 (사내 전용 정책)
+config/assets/internal_assets.yaml
+docs/internal/
+
+# 정적 분석 캐시
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# OS 파일
+.DS_Store
+Thumbs.db
+
+# Docker 볼륨 데이터
+data/
+
+# 에이전트 로컬 지침 (사내 전용)
+agents/

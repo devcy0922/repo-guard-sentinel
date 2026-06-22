@@ -1,0 +1,64 @@
+# ──────────────────────────────────────────────
+# Repository Guard Sentinel — Docker Compose
+# AI 코딩 에이전트의 코드 변경사항을 검증하는 보안 서비스
+# ──────────────────────────────────────────────
+
+services:
+  # ────────────────────────────────────────────
+  # Sentinel API 서버
+  # ────────────────────────────────────────────
+  sentinel-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sentinel-api
+    ports:
+      - "${SENTINEL_PORT:-8300}:8300"
+    volumes:
+      # 워크스페이스 읽기 전용 마운트 (스캔 대상 코드 접근용)
+      - "${WORKSPACE_ROOT:-/srv}:/srv:ro"
+      # 정책 에셋 파일 마운트
+      - "./config/assets:/app/config/assets:ro"
+    env_file:
+      - .env
+    environment:
+      - SENTINEL_PORT=8300
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8300/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - sentinel-net
+
+  # ────────────────────────────────────────────
+  # Sentinel 비동기 워커 (Temporal 연동, Phase 2)
+  # ────────────────────────────────────────────
+  sentinel-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sentinel-worker
+    command: ["python", "-m", "sentinel.worker"]
+    profiles:
+      - temporal
+    volumes:
+      - "${WORKSPACE_ROOT:-/srv}:/srv:ro"
+      - "./config/assets:/app/config/assets:ro"
+    env_file:
+      - .env
+    environment:
+      - TEMPORAL_HOST=${TEMPORAL_HOST:-app-host.local:7233}
+    restart: unless-stopped
+    networks:
+      - sentinel-net
+    depends_on:
+      sentinel-api:
+        condition: service_healthy
+
+networks:
+  sentinel-net:
+    name: sentinel-net
+    driver: bridge
