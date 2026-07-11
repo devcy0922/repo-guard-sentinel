@@ -15,7 +15,7 @@ set -euo pipefail
 
 # --- 기본 설정 ---
 SENTINEL_URL="${SENTINEL_URL:-http://localhost:8300}"
-SENTINEL_TOKEN="${SENTINEL_TOKEN:-}"
+SENTINEL_TOKEN="${SENTINEL_TOKEN:-${SENTINEL_API_TOKEN:-}}"
 SENTINEL_OUTPUT="${SENTINEL_OUTPUT:-text}"  # text, json, markdown
 
 # --- 색상 코드 ---
@@ -43,14 +43,13 @@ _log_error() {
     echo -e "${RED}❌ $*${NC}" >&2
 }
 
-_auth_header() {
-    if [[ -n "${SENTINEL_TOKEN}" ]]; then
-        echo "-H" "Authorization: Bearer ${SENTINEL_TOKEN}"
-    fi
-}
-
 _check_server() {
-    if ! curl -sf "${SENTINEL_URL}/health" > /dev/null 2>&1; then
+    local curl_opts=("-sf")
+    if [[ -n "${SENTINEL_TOKEN}" ]]; then
+        curl_opts+=("-H" "Authorization: Bearer ${SENTINEL_TOKEN}")
+    fi
+
+    if ! curl "${curl_opts[@]}" "${SENTINEL_URL}/health" > /dev/null 2>&1; then
         _log_error "Sentinel 서버에 연결할 수 없습니다: ${SENTINEL_URL}"
         _log_error "서버가 실행 중인지 확인하세요."
         exit 1
@@ -65,11 +64,15 @@ cmd_scan() {
     _log_info "워크스페이스 스캔: ${workspace}"
     _check_server
 
+    local curl_opts=("-sf")
+    if [[ -n "${SENTINEL_TOKEN}" ]]; then
+        curl_opts+=("-H" "Authorization: Bearer ${SENTINEL_TOKEN}")
+    fi
+
     local response
-    response=$(curl -sf \
+    response=$(curl "${curl_opts[@]}" \
         -X POST "${SENTINEL_URL}/api/v1/scan" \
         -H "Content-Type: application/json" \
-        $(_auth_header) \
         -d "{\"workspace\": \"${workspace}\", \"mode\": \"full\", \"auto_fix\": true}" \
         2>&1) || {
         _log_error "스캔 요청 실패"
@@ -102,11 +105,15 @@ cmd_scan_diff() {
         escaped_diff=$(python3 -c "import json,sys; print(json.dumps(sys.stdin.read()))" <<< "${diff_text}")
     fi
 
+    local curl_opts=("-sf")
+    if [[ -n "${SENTINEL_TOKEN}" ]]; then
+        curl_opts+=("-H" "Authorization: Bearer ${SENTINEL_TOKEN}")
+    fi
+
     local response
-    response=$(curl -sf \
+    response=$(curl "${curl_opts[@]}" \
         -X POST "${SENTINEL_URL}/api/v1/scan/diff" \
         -H "Content-Type: application/json" \
-        $(_auth_header) \
         -d "{\"diff\": ${escaped_diff}, \"mode\": \"full\", \"auto_fix\": true}" \
         2>&1) || {
         _log_error "스캔 요청 실패"
@@ -123,10 +130,14 @@ cmd_init() {
     _log_info "정책 템플릿 다운로드: ${policy_type}"
     _check_server
 
+    local curl_opts=("-sf")
+    if [[ -n "${SENTINEL_TOKEN}" ]]; then
+        curl_opts+=("-H" "Authorization: Bearer ${SENTINEL_TOKEN}")
+    fi
+
     local response
-    response=$(curl -sf \
+    response=$(curl "${curl_opts[@]}" \
         -X GET "${SENTINEL_URL}/api/v1/policies/${policy_type}" \
-        $(_auth_header) \
         2>&1) || {
         _log_error "정책 다운로드 실패"
         exit 1
@@ -147,9 +158,34 @@ cmd_init() {
 
 # --- 서브커맨드: install-skill ---
 cmd_install_skill() {
-    _log_info "AI 에이전트 스킬 설치 (placeholder)"
-    _log_warn "이 기능은 Phase 2에서 구현 예정입니다."
-    _log_info "현재는 수동으로 .ai/skills/ 디렉토리에 스킬을 복사하세요."
+    local target_dir="${1:-.agents/skills/sentinel-guard}"
+
+    _log_info "AI 에이전트 스킬 설치 중: ${target_dir}"
+    _check_server
+
+    local curl_opts=("-sf")
+    if [[ -n "${SENTINEL_TOKEN}" ]]; then
+        curl_opts+=("-H" "Authorization: Bearer ${SENTINEL_TOKEN}")
+    fi
+
+    local response
+    response=$(curl "${curl_opts[@]}" \
+        -X GET "${SENTINEL_URL}/api/v1/skill-template" \
+        2>&1) || {
+        _log_error "스킬 템플릿 다운로드 실패"
+        exit 1
+    }
+
+    local content
+    if command -v jq > /dev/null 2>&1; then
+        content=$(echo "${response}" | jq -r '.content')
+    else
+        content=$(python3 -c "import json,sys; print(json.loads(sys.stdin.read())['content'])" <<< "${response}")
+    fi
+
+    mkdir -p "${target_dir}"
+    echo "${content}" > "${target_dir}/SKILL.md"
+    _log_success "AI 에이전트 스킬 설치 완료: ${target_dir}/SKILL.md"
 }
 
 # --- 서브커맨드: health ---
