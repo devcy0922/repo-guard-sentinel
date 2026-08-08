@@ -34,7 +34,7 @@ setup: ## 가상환경 생성 및 개발 의존성 설치
 
 test: ## Pytest 단위 테스트 실행
 	@echo "🧪 테스트 실행 중..."
-	$(PYTEST) tests/ -v --tb=short
+	PYTHONPATH=. $(PYTEST) tests/ -v --tb=short
 
 test-cov: ## 커버리지 포함 테스트 실행
 	@echo "🧪 커버리지 테스트 실행 중..."

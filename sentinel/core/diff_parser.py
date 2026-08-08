@@ -59,6 +59,16 @@ class ChangedFile:
     additions: list[AddedLine] = field(default_factory=list)
     deletions: list[DeletedLine] = field(default_factory=list)
 
+    @property
+    def added_lines(self) -> list[AddedLine]:
+        """스캐너 호환용 added_lines 프로퍼티."""
+        return self.additions
+
+    @property
+    def deleted_lines(self) -> list[DeletedLine]:
+        """스캐너 호환용 deleted_lines 프로퍼티."""
+        return self.deletions
+
 
 @dataclass
 class ChangeSet:

@@ -55,6 +55,11 @@ _RE_UUID = re.compile(
     r"-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 )
 
+# Git이 submodule/gitlink 상태를 표현할 때 생성하는 고정 문법.
+_RE_GITLINK_COMMIT_LINE = re.compile(
+    r"^Subproject commit [0-9a-f]{40}(?:-dirty)?$"
+)
+
 
 class EntropyScanner(BaseScanner):
     """Shannon 엔트로피 기반 고엔트로피 문자열 탐지 스캐너.
@@ -184,7 +189,11 @@ class EntropyScanner(BaseScanner):
         Returns:
             건너뛰어야 하면 True.
         """
-        return bool(_RE_IMPORT.match(content))
+        stripped = content.strip()
+        return bool(
+            _RE_IMPORT.match(content)
+            or _RE_GITLINK_COMMIT_LINE.fullmatch(stripped)
+        )
 
     @staticmethod
     def _is_excluded_token(

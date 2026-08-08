@@ -24,6 +24,7 @@ dependencies = [
     "prometheus-client>=0.20.0",
     "pyyaml>=6.0",
     "click>=8.1.0",
+    "langgraph>=0.1.0",
 ]
 
 [project.optional-dependencies]
@@ -57,3 +58,6 @@ disallow_untyped_defs = true
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+
+[tool.setuptools]
+packages = ["sentinel"]

@@ -6,7 +6,6 @@
 
 import logging
 import time
-import uuid
 from pathlib import Path
 from typing import Optional
 
@@ -15,12 +14,19 @@ from fastapi.responses import JSONResponse
 
 from sentinel.api.models import (
     AsyncScanResponse,
-    FixSuggestion,
+    FixSuggestion as ApiFixSuggestion,
     ScanRequest,
     ScanResponse,
-    ScanStats,
+    ScanStats as ApiScanStats,
     ViolationDetail,
 )
+from sentinel.core.workspace import resolve_workspace
+from sentinel.core.policy import load_policy, PolicyConfig
+from sentinel.core.diff_parser import parse_diff, get_workspace_diff, ChangeSet
+from sentinel.scanners import run_static_scans
+from sentinel.feedback.agent_formatter import format_for_agent
+from sentinel.core.result import ScanResult, Violation, FixSuggestion as CoreFixSuggestion, Severity
+from sentinel.agents import compile_agent_graph
 
 logger = logging.getLogger(__name__)
 
@@ -55,56 +61,150 @@ async def scan_code(request: ScanRequest) -> ScanResponse:
         )
 
     diff_text = request.diff or ""
-    violations: list[ViolationDetail] = []
-    fixes: list[FixSuggestion] = []
+    policy = PolicyConfig()
+    changes = ChangeSet()
 
     # --- 워크스페이스 모드: 로컬 경로에서 diff 및 정책 로드 ---
     if request.workspace:
-        workspace_path = Path(request.workspace)
-        if not workspace_path.exists():
+        try:
+            workspace_path = resolve_workspace(request.workspace)
+            policy = load_policy(str(workspace_path))
+            changes = await get_workspace_diff(str(workspace_path))
+            diff_text = changes.raw_diff
+        except (FileNotFoundError, NotADirectoryError) as exc:
             raise HTTPException(
                 status_code=404,
-                detail=f"워크스페이스 경로를 찾을 수 없습니다: {request.workspace}",
+                detail=str(exc),
+            )
+        except Exception as exc:
+            logger.exception("워크스페이스 로드 중 오류 발생: %s", exc)
+            raise HTTPException(
+                status_code=500,
+                detail=f"워크스페이스 로드 실패: {exc}",
+            )
+    else:
+        # diff 텍스트 모드
+        changes = parse_diff(diff_text)
+
+    # 정책 오버라이드 지원
+    if request.policy_override:
+        try:
+            policy_dict = policy.model_dump()
+            # 간단한 딕셔너리 업데이트 병합
+            for key, val in request.policy_override.items():
+                if isinstance(val, dict) and key in policy_dict and isinstance(policy_dict[key], dict):
+                    policy_dict[key].update(val)
+                else:
+                    policy_dict[key] = val
+            policy = PolicyConfig.model_validate(policy_dict)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=f"정책 오버라이드 형식이 유효하지 않습니다: {exc}",
             )
 
-        logger.info("워크스페이스 스캔 시작: %s", request.workspace)
-        # TODO: workspace에서 sentinel.yaml 로드 및 diff 추출 (core 모듈 연동)
-        # policy = load_workspace_policy(workspace_path)
-        # diff_text = extract_workspace_diff(workspace_path)
+    violations: list[Violation] = []
+    fixes: list[CoreFixSuggestion] = []
+    verdict = "safe"
+    report = ""
+    files_scanned_count = len(changes.files) if changes.files else 0
 
-    # --- 정적 스캔 실행 ---
-    if request.mode in ("static", "full"):
-        logger.info("정적 스캔 실행 (모드: %s)", request.mode)
-        static_violations = await _run_static_scan(diff_text, request.policy_override)
-        violations.extend(static_violations)
+    # 지능형 기능(LLM 또는 로직 분석)이 활성화되어 있고, 요청 모드가 llm 또는 full인 경우 LangGraph 사용
+    use_agent_graph = (
+        request.mode in ("llm", "full")
+        and (policy.llm.enabled or policy.logic_analysis.enabled)
+    )
 
-    # --- LLM 분석 실행 (MVP에서는 placeholder) ---
-    if request.mode in ("llm", "full"):
-        logger.info("LLM 분석 모드 (현재 MVP: placeholder)")
-        # TODO: Phase 2에서 LLM 프로바이더 호출 구현
-        # llm_violations = await _run_llm_analysis(diff_text, request.design_docs)
-        # violations.extend(llm_violations)
+    if use_agent_graph:
+        logger.info("LangGraph 에이전트 검증 그래프 실행 기동")
+        try:
+            graph = compile_agent_graph()
+            initial_state = {
+                "workspace": request.workspace,
+                "diff": diff_text,
+                "mode": request.mode,
+                "auto_fix": request.auto_fix,
+                "policy_override": request.policy_override,
+                "policy": policy,
+                "design_docs_text": "",  # Extractor 노드가 자동으로 채움
+                "static_violations": [],
+                "llm_violations": [],
+                "final_violations": [],
+                "fixes": [],
+                "verdict": "safe",
+                "report": "",
+                "stats": {},
+            }
+            # LangGraph 비동기 실행
+            final_state = await graph.ainvoke(initial_state)
 
-    # --- 자동 수정안 생성 ---
-    if request.auto_fix and violations:
-        fixes = _generate_fixes(violations)
+            violations = final_state.get("final_violations", [])
+            fixes = final_state.get("fixes", [])
+            verdict = final_state.get("verdict", "safe")
+            report = final_state.get("report", "")
+            files_scanned_count = final_state.get("stats", {}).get("files_scanned", files_scanned_count)
+        except Exception as exc:
+            logger.exception(
+                "LangGraph 에이전트 그래프 실행 중 오류 발생, 정적 분석으로 폴백합니다: %s",
+                exc,
+            )
+            use_agent_graph = False
 
-    # --- 최종 판정 결정 ---
-    verdict = _determine_verdict(violations)
+    if not use_agent_graph:
+        # 기존 정적 스캔 실행 경로
+        if request.mode in ("static", "full"):
+            logger.info("정적 스캔 실행 (모드: %s)", request.mode)
+            violations = run_static_scans(changes, policy)
 
-    # --- 통계 계산 ---
+        if request.auto_fix and violations:
+            fixes = _generate_fixes(violations)
+
+        result = ScanResult()
+        result.add_violations(violations)
+        result.attach_fixes(fixes)
+        result.stats.files_scanned = files_scanned_count
+        result.report = format_for_agent(result)
+
+        verdict = result.verdict.value
+        report = result.report
+
+    # API 응답 형식으로 변환
+    api_violations = [
+        ViolationDetail(
+            rule=v.rule_id or v.title,
+            severity="critical"
+            if v.severity == Severity.high
+            else "warning"
+            if v.severity == Severity.medium
+            else "info",
+            file=v.file,
+            line=v.line,
+            description=v.reason,
+            suggestion=None,
+        )
+        for v in violations
+    ]
+
+    api_fixes = [
+        ApiFixSuggestion(
+            file=f.file,
+            line=f.line,
+            original=f.current_value,
+            replacement=f.suggested_value,
+            reason=f.instruction,
+        )
+        for f in fixes
+    ]
+
     elapsed_ms = (time.monotonic() - start_time) * 1000
-    stats = ScanStats(
-        files_scanned=_count_files_in_diff(diff_text),
+    api_stats = ApiScanStats(
+        files_scanned=files_scanned_count,
         violations_found=len(violations),
-        critical_count=sum(1 for v in violations if v.severity == "critical"),
-        warning_count=sum(1 for v in violations if v.severity == "warning"),
+        critical_count=sum(1 for v in violations if v.severity == Severity.high),
+        warning_count=sum(1 for v in violations if v.severity == Severity.medium),
         scan_duration_ms=round(elapsed_ms, 2),
         mode=request.mode,
     )
-
-    # --- 마크다운 리포트 생성 ---
-    report = _build_report(verdict, violations, stats)
 
     logger.info(
         "스캔 완료: verdict=%s, violations=%d, duration=%.1fms",
@@ -115,10 +215,10 @@ async def scan_code(request: ScanRequest) -> ScanResponse:
 
     return ScanResponse(
         verdict=verdict,
-        violations=violations,
-        fixes=fixes if fixes else None,
+        violations=api_violations,
+        fixes=api_fixes if api_fixes else None,
         report=report,
-        stats=stats,
+        stats=api_stats,
     )
 
 
@@ -172,7 +272,6 @@ async def get_scan_result(task_id: str) -> AsyncScanResponse:
     Returns:
         작업 상태 정보.
     """
-    # TODO: Phase 2에서 Temporal 워크플로우 상태 조회 구현
     logger.info("비동기 스캔 결과 조회: task_id=%s (placeholder)", task_id)
     return AsyncScanResponse(
         task_id=task_id,
@@ -234,78 +333,61 @@ async def get_policy_template(policy_type: str) -> JSONResponse:
     )
 
 
+@router.get(
+    "/skill-template",
+    summary="에이전트 Skill 템플릿 다운로드",
+)
+async def get_skill_template() -> JSONResponse:
+    """보안 감시를 위해 에이전트 환경에 연동할 Skill 템플릿 마크다운을 반환합니다."""
+    skill_content = """# skills/sentinel-guard/SKILL.md
+---
+name: sentinel-guard
+description: >
+  코드 작업 완료 후 사내 기밀 유출 및 설계 원칙 위반을 자동 검증하는 보안 스킬.
+  /done 또는 /review 워크플로우 실행 직전 자동으로 트리거됩니다.
+---
+
+## 트리거 조건
+- `/done` 또는 `/review` 워크플로우 실행 직전
+- 코드 변경사항이 존재할 때
+
+## 실행 절차
+
+1. **검증 실행**:
+   ```bash
+   sentinel scan
+   ```
+
+2. **결과 확인**:
+   - exit code 0 + "✅ 판정: SAFE" -> 정상 진행
+   - exit code 1 + "❌ 판정: BLOCK" -> 출력된 수정 지시에 따라 코드 수정
+
+3. **수정 후 재검증**:
+   ```bash
+   sentinel scan
+   ```
+
+4. **최대 3회 반복** 후에도 violations이 남으면 사용자에게 보고
+
+## 중요 규칙
+- sentinel 검증을 통과하지 못한 코드는 절대 커밋하지 않는다
+- 수정 지시의 "수정안"을 그대로 적용한다
+- 수정안이 모호한 경우 사용자에게 확인을 요청한다
+"""
+    return JSONResponse(
+        content={
+            "content": skill_content,
+            "format": "markdown",
+        }
+    )
+
+
 # ──────────────────────────────────────────────
 # 내부 헬퍼 함수
 # ──────────────────────────────────────────────
 
 
-async def _run_static_scan(
-    diff_text: str,
-    policy_override: Optional[dict] = None,
-) -> list[ViolationDetail]:
-    """정적 스캔을 실행합니다.
-
-    Args:
-        diff_text: 분석 대상 diff 텍스트.
-        policy_override: 정책 오버라이드.
-
-    Returns:
-        발견된 위반 사항 목록.
-    """
-    violations: list[ViolationDetail] = []
-
-    if not diff_text:
-        return violations
-
-    # TODO: scanners 모듈 연동 (secret_scanner, ip_scanner 등)
-    # 현재는 간단한 패턴 매칭으로 MVP 구현
-    lines = diff_text.split("\n")
-    current_file = "unknown"
-
-    for line_num, line in enumerate(lines, 1):
-        # diff 헤더에서 파일명 추출
-        if line.startswith("+++ b/"):
-            current_file = line[6:]
-            continue
-
-        # 추가된 라인만 검사 (- 라인은 제거이므로 무시)
-        if not line.startswith("+") or line.startswith("+++"):
-            continue
-
-        content = line[1:]  # '+' 접두사 제거
-
-        # 시크릿 패턴 간이 검사
-        secret_patterns = [
-            ("API_KEY", "api_key", "API 키 하드코딩 의심"),
-            ("SECRET", "secret_key", "시크릿 키 하드코딩 의심"),
-            ("PASSWORD", "password", "비밀번호 하드코딩 의심"),
-            ("PRIVATE_KEY", "private_key", "개인 키 하드코딩 의심"),
-        ]
-
-        for keyword, rule_id, desc in secret_patterns:
-            if keyword.lower() in content.lower() and "=" in content:
-                # 환경변수 참조(os.environ, env 등)는 제외
-                if any(
-                    safe in content.lower()
-                    for safe in ["os.environ", "getenv", "${", "env("]
-                ):
-                    continue
-
-                violations.append(
-                    ViolationDetail(
-                        rule=rule_id,
-                        severity="critical",
-                        file=current_file,
-                        line=line_num,
-                        description=f"{desc}: {content.strip()[:80]}",
-                        suggestion="환경변수 또는 시크릿 매니저를 통해 관리하세요.",
-                    )
-                )
-
-    return violations
-
-
-def _generate_fixes(violations: list[ViolationDetail]) -> list[FixSuggestion]:
+def _generate_fixes(violations: list[Violation]) -> list[CoreFixSuggestion]:
     """위반 사항에 대한 자동 수정 제안을 생성합니다.
 
     Args:
@@ -314,113 +396,39 @@ def _generate_fixes(violations: list[ViolationDetail]) -> list[FixSuggestion]:
     Returns:
         수정 제안 목록.
     """
-    fixes: list[FixSuggestion] = []
+    fixes: list[CoreFixSuggestion] = []
 
     for v in violations:
-        if v.rule in ("api_key", "secret_key", "password", "private_key"):
+        rule_name = v.rule_id or v.title
+        if rule_name in ("api_key", "secret_key", "password", "private_key"):
             fixes.append(
-                FixSuggestion(
+                CoreFixSuggestion(
                     file=v.file or "unknown",
-                    line=v.line,
-                    original=None,
-                    replacement='os.environ.get("ENV_VAR_NAME")',
-                    reason=f"하드코딩된 {v.rule}를 환경변수로 대체합니다.",
+                    line=v.line or 0,
+                    current_value=v.current_value,
+                    suggested_value='os.environ.get("ENV_VAR_NAME")',
+                    instruction=f"하드코딩된 {rule_name}를 환경변수(os.environ.get)로 대체하세요.",
                 )
             )
-        elif v.suggestion:
+        elif "192.168." in v.current_value or "10." in v.current_value:
             fixes.append(
-                FixSuggestion(
+                CoreFixSuggestion(
                     file=v.file or "unknown",
-                    line=v.line,
-                    original=None,
-                    replacement=v.suggestion,
-                    reason=v.description,
+                    line=v.line or 0,
+                    current_value=v.current_value,
+                    suggested_value="<MASKED_IP>",
+                    instruction="사설 IP 유출 의심. 적절한 도메인명이나 환경변수로 교체하거나, 허용된 IP라면 sentinel.yaml allowed 목록에 추가하십시오.",
+                )
+            )
+        else:
+            fixes.append(
+                CoreFixSuggestion(
+                    file=v.file or "unknown",
+                    line=v.line or 0,
+                    current_value=v.current_value,
+                    suggested_value="<MASKED>",
+                    instruction=v.reason,
                 )
             )
 
     return fixes
-
-
-def _determine_verdict(violations: list[ViolationDetail]) -> str:
-    """위반 사항 목록을 기반으로 최종 판정을 결정합니다.
-
-    Args:
-        violations: 위반 사항 목록.
-
-    Returns:
-        "safe", "warn", 또는 "block".
-    """
-    if not violations:
-        return "safe"
-
-    if any(v.severity == "critical" for v in violations):
-        return "block"
-
-    if any(v.severity == "warning" for v in violations):
-        return "warn"
-
-    return "safe"
-
-
-def _count_files_in_diff(diff_text: str) -> int:
-    """diff 텍스트에서 변경된 파일 수를 계산합니다.
-
-    Args:
-        diff_text: diff 텍스트.
-
-    Returns:
-        변경된 파일 수.
-    """
-    if not diff_text:
-        return 0
-    return sum(1 for line in diff_text.split("\n") if line.startswith("+++ b/"))
-
-
-def _build_report(
-    verdict: str,
-    violations: list[ViolationDetail],
-    stats: ScanStats,
-) -> str:
-    """마크다운 형식의 스캔 리포트를 생성합니다.
-
-    Args:
-        verdict: 최종 판정.
-        violations: 위반 사항 목록.
-        stats: 스캔 통계.
-
-    Returns:
-        마크다운 리포트 문자열.
-    """
-    verdict_emoji = {"safe": "✅", "warn": "⚠️", "block": "🚫"}.get(verdict, "❓")
-
-    lines = [
-        f"# Sentinel 스캔 리포트",
-        f"",
-        f"## 판정: {verdict_emoji} {verdict.upper()}",
-        f"",
-        f"- 스캔 파일 수: {stats.files_scanned}",
-        f"- 발견된 위반: {stats.violations_found}건",
-        f"- 심각(Critical): {stats.critical_count}건",
-        f"- 경고(Warning): {stats.warning_count}건",
-        f"- 소요 시간: {stats.scan_duration_ms:.1f}ms",
-        f"- 스캔 모드: {stats.mode}",
-        f"",
-    ]
-
-    if violations:
-        lines.append("## 위반 사항")
-        lines.append("")
-        for i, v in enumerate(violations, 1):
-            lines.append(f"### {i}. [{v.severity.upper()}] {v.rule}")
-            lines.append(f"- 파일: `{v.file or 'N/A'}`")
-            if v.line:
-                lines.append(f"- 줄: {v.line}")
-            lines.append(f"- 설명: {v.description}")
-            if v.suggestion:
-                lines.append(f"- 제안: {v.suggestion}")
-            lines.append("")
-    else:
-        lines.append("위반 사항이 없습니다. 코드가 정책을 준수합니다. 🎉")
-        lines.append("")
-
-    return "\n".join(lines)

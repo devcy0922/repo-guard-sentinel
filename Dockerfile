@@ -23,15 +23,22 @@ RUN groupadd --gid 1000 sentinel && \
 
 WORKDIR /app
 
-# 의존성 먼저 설치 (레이어 캐시 최적화)
-COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+# pyproject.toml 복사
+COPY pyproject.toml README.md ./
 
-# 소스 코드 복사
+# sentinel 패키지 임시 뼈대 생성 (의존성 캐싱용)
+RUN mkdir sentinel && touch sentinel/__init__.py
+
+# 의존성 설치
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir .
+
+# 실제 소스 코드 및 설정 복사
 COPY sentinel/ ./sentinel/
 COPY config/ ./config/
-COPY pyproject.toml ./
+
+# 실제 코드로 패키지 재설치 (의존성 없이 메타데이터/코드만 갱신)
+RUN pip install --no-cache-dir --no-deps .
 
 # 소유권 설정
 RUN chown -R sentinel:sentinel /app

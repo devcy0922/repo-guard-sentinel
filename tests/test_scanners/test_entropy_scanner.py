@@ -5,8 +5,6 @@ Shannon 엔트로피 계산, 고엔트로피 문자열 탐지, 제외 패턴을 
 
 from __future__ import annotations
 
-import pytest
-
 from sentinel.core.models import (
     ChangedFile,
     ChangedLine,
@@ -132,6 +130,24 @@ class TestEntropyScannerExclusions:
         changes = _make_changeset([f"file_digest = '{digest_value}'"])
         violations = self.scanner.scan(changes, self.config)
         assert len(violations) == 0
+
+    def test_skip_gitlink_commit_metadata(self) -> None:
+        """Git이 생성한 submodule commit SHA는 credential이 아니다."""
+        gitlink = "563e12bdc0" + "74a6978240" + "df1ac0a24e" + "f42319875d"
+        changes = _make_changeset(
+            [f"Subproject commit {gitlink}-dirty"],
+            path="packages/contracts/govail-contracts",
+        )
+
+        assert self.scanner.scan(changes, self.config) == []
+
+    def test_unrelated_high_entropy_40_character_hex_remains_detected(self) -> None:
+        """Gitlink 문맥이 없는 40자 hex는 기존 탐지 정책을 유지한다."""
+        suspicious = "0123456789" + "abcdef89ab" + "cdef012345" + "67fedcba98"
+        changes = _make_changeset([f'credential = "{suspicious}"'])
+
+        violations = self.scanner.scan(changes, self.config)
+        assert any(violation.rule_id == "ENT-001" for violation in violations)
 
     def test_normal_code_no_violations(self) -> None:
         """일반 코드에서는 위반이 발생하지 않는다."""

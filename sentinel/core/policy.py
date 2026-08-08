@@ -101,6 +101,20 @@ class AssetsPolicy(BaseModel):
     file: Optional[str] = None
 
 
+class EntropyPolicy(BaseModel):
+    """엔트로피 검사 정책."""
+    enabled: bool = True
+    hex_threshold: float = 3.0
+    base64_threshold: float = 4.5
+    min_length: int = 20
+
+
+class AssetRegistryPolicy(BaseModel):
+    """자산 레지스트리 검사 정책."""
+    enabled: bool = True
+    registry_path: Optional[str] = "config/assets/internal_assets.yaml"
+
+
 class StaticPolicy(BaseModel):
     """정적 분석 정책 그룹.
 
@@ -110,6 +124,8 @@ class StaticPolicy(BaseModel):
     network: NetworkPolicy = Field(default_factory=NetworkPolicy)
     secrets: SecretsPolicy = Field(default_factory=SecretsPolicy)
     assets: AssetsPolicy = Field(default_factory=AssetsPolicy)
+    entropy: EntropyPolicy = Field(default_factory=EntropyPolicy)
+    asset_registry: AssetRegistryPolicy = Field(default_factory=AssetRegistryPolicy)
 
 
 class LlmPolicy(BaseModel):

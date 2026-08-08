@@ -80,7 +80,10 @@ class GovailProvider(BaseLLMProvider):
         response.raise_for_status()
 
         data = response.json()
-        content: str = data["choices"][0]["message"]["content"]
+        message = data["choices"][0]["message"]
+        content = message.get("content")
+        if content is None:
+            content = message.get("reasoning_content") or ""
         logger.debug("Govail 응답 수신 완료 (길이: %d)", len(content))
         return content
 

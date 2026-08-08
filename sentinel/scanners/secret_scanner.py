@@ -13,6 +13,13 @@ from sentinel.core.models import ChangeSet, PolicyConfig
 from sentinel.core.result import Severity, Violation
 from sentinel.scanners.base import BaseScanner
 
+_RE_EMPTY_ENV_ASSIGNMENT = re.compile(
+    r"^\s*(?:-\s*)?[A-Za-z_][A-Za-z0-9_]*\s*[:=]\s*"
+    r"(?:\"\$\{[A-Za-z_][A-Za-z0-9_]*(?::-)?\}\"|"
+    r"'\$\{[A-Za-z_][A-Za-z0-9_]*(?::-)?\}'|"
+    r"\$\{[A-Za-z_][A-Za-z0-9_]*(?::-)?\})\s*$"
+)
+
 # ──────────────────────────────────────────────
 # 기본 시크릿 탐지 패턴 정의
 # ──────────────────────────────────────────────
@@ -101,6 +108,8 @@ class SecretScanner(BaseScanner):
 
         for changed_file in changes.files:
             for line in changed_file.added_lines:
+                if self._is_safe_empty_env_assignment(line.content):
+                    continue
                 for name, regex, severity in compiled_patterns:
                     match = regex.search(line.content)
                     if match:
@@ -156,6 +165,15 @@ class SecretScanner(BaseScanner):
             )
 
         return compiled
+
+    @staticmethod
+    def _is_safe_empty_env_assignment(content: str) -> bool:
+        """값을 포함하지 않은 환경변수 참조 할당만 안전하게 제외한다.
+
+        `${NAME}` 또는 `${NAME:-}`가 할당값 전체인 경우만 허용한다.
+        literal fallback이나 같은 줄의 추가 문자열은 예외에 포함되지 않는다.
+        """
+        return bool(_RE_EMPTY_ENV_ASSIGNMENT.fullmatch(content))
 
     @staticmethod
     def _mask_value(value: str, visible_chars: int = 4) -> str:

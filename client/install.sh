@@ -10,6 +10,7 @@ set -euo pipefail
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 RED='\033[0;31m'
+YELLOW='\033[0;33m'
 NC='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,17 +27,22 @@ if [[ ! -f "${CLI_SOURCE}" ]]; then
     exit 1
 fi
 
-# 설치 디렉토리 권한 확인
+# 설치 디렉토리 권한 확인 및 복사
 if [[ -w "${INSTALL_DIR}" ]]; then
     cp "${CLI_SOURCE}" "${INSTALL_TARGET}"
     chmod +x "${INSTALL_TARGET}"
+    echo -e "${GREEN}✅ 시스템 전역 설치 완료: ${INSTALL_TARGET}${NC}"
 else
-    echo "관리자 권한이 필요합니다..."
-    sudo cp "${CLI_SOURCE}" "${INSTALL_TARGET}"
-    sudo chmod +x "${INSTALL_TARGET}"
+    USER_BIN_DIR="${HOME}/.local/bin"
+    echo -e "관리자 권한이 없으므로 사용자 로컬 디렉토리(${USER_BIN_DIR})에 설치를 시도합니다..."
+    mkdir -p "${USER_BIN_DIR}"
+    INSTALL_TARGET="${USER_BIN_DIR}/sentinel"
+    cp "${CLI_SOURCE}" "${INSTALL_TARGET}"
+    chmod +x "${INSTALL_TARGET}"
+    echo -e "${GREEN}✅ 사용자 로컬 설치 완료: ${INSTALL_TARGET}${NC}"
+    echo -e "${YELLOW}주의: ${USER_BIN_DIR} 경로가 PATH 환경변수에 등록되어 있어야 합니다.${NC}"
+    echo -e "     예: export PATH=\"${USER_BIN_DIR}:\$PATH\""
 fi
-
-echo -e "${GREEN}✅ 설치 완료: ${INSTALL_TARGET}${NC}"
 echo ""
 echo "사용법:"
 echo "  sentinel --help          도움말 보기"

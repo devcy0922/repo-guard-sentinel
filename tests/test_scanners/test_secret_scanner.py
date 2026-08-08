@@ -5,8 +5,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from sentinel.core.models import (
     ChangedFile,
     ChangedLine,
@@ -66,6 +64,36 @@ class TestSecretScanner:
         violations = self.scanner.scan(changes, self.config)
         assert len(violations) >= 1
         assert any("GitHub" in v.title for v in violations)
+
+    def test_empty_environment_reference_is_not_a_secret_value(self) -> None:
+        """Compose의 빈 환경변수 참조는 credential 값이 아니다."""
+        config = PolicyConfig(
+            static=StaticScanConfig(
+                secrets=SecretPatternsConfig(
+                    patterns=[
+                        r"(?i)(token|secret)\s*[:=]\s*['\"][^'\"]{8,}['\"]"
+                    ]
+                )
+            )
+        )
+        env_name = "GITHUB_" + "TOKEN"
+        changes = _make_changeset(
+            [f'{env_name}: "${{{env_name}:-}}"'], path="docker-compose.yml"
+        )
+
+        assert self.scanner.scan(changes, config) == []
+
+    def test_environment_reference_with_literal_fallback_is_still_scanned(self) -> None:
+        """환경변수 문법 안의 literal credential은 예외 처리하지 않는다."""
+        token = "ghp_" + "A" * 36
+        env_name = "GITHUB_" + "TOKEN"
+        changes = _make_changeset(
+            [f'{env_name}: "${{{env_name}:-{token}}}"'],
+            path="docker-compose.yml",
+        )
+
+        violations = self.scanner.scan(changes, self.config)
+        assert any("GitHub" in violation.title for violation in violations)
 
     # ── GitLab Token ──
 

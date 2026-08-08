@@ -33,17 +33,13 @@ def resolve_workspace(path: str) -> Path:
 
     상대 경로를 절대 경로로 변환하며, 경로가 존재하지 않거나
     디렉토리가 아닌 경우 예외를 발생시킵니다.
-
-    Args:
-        path: 워크스페이스 경로 (절대 또는 상대).
-
-    Returns:
-        Path: 검증된 절대 경로.
-
-    Raises:
-        FileNotFoundError: 경로가 존재하지 않을 때.
-        NotADirectoryError: 경로가 디렉토리가 아닐 때.
     """
+    # M1 Max 로컬 에디터 절대경로 -> 컨테이너 마운트 경로(/srv) 보정 매핑
+    for prefix in ["/path/to/project/srv", "/Users/yooncy/srv"]:
+        if path.startswith(prefix):
+            path = "/srv" + path[len(prefix):]
+            break
+
     resolved = Path(path).resolve()
 
     if not resolved.exists():
