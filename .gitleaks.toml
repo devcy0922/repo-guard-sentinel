@@ -1,7 +1,8 @@
 # Gitleaks 설정 — 기본 규칙 + 프로젝트 전용 예외
 # 문서화된 테스트 픽스처(가짜 시크릿)는 스캔에서 제외합니다.
 
-extend = true
+[extend]
+useDefault = true
 
 [allowlist]
 description = "테스트 픽스처의 가짜 시크릿 및 정책 템플릿 예시"

@@ -23,7 +23,10 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          # 로컬 설치(setuptools>=69, packages.find 지원) 후 의존성만 해석 — CI runner의
+          # 구버전 setuptools가 build isolation에 끌려와 서브패키지 누락되는 문제 방지
+          python -m pip install setuptools wheel
+          python -m pip install -e ".[dev]" --no-build-isolation
       - name: Ruff check
         run: ruff check sentinel/ tests/
       - name: Ruff format check
@@ -44,7 +47,9 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          # lint 잡과 동일하게 로컬 setuptools로 설치 (서브패키지 누락 방지)
+          python -m pip install setuptools wheel
+          python -m pip install -e ".[dev]" --no-build-isolation
       - name: Run tests
         env:
           PYTHONPATH: .
