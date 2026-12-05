@@ -2,6 +2,7 @@
 
 ChangeSet: PR/커밋에서 변경된 파일·라인 정보를 표현.
 PolicyConfig: 정적 스캔 정책 설정을 표현.
+SuppressionConfig: 오탐 억제 3계층 설정 (`.sentinelignore` + allowlist).
 """
 
 from __future__ import annotations
@@ -95,6 +96,32 @@ class GitleaksConfig(BaseModel):
     enabled: bool = Field(default=True, description="gitleaks 우선 사용 여부")
     binary: str = Field(default="gitleaks", description="gitleaks 바이너리 경로/이름")
     timeout_s: int = Field(default=30, description="실행 시간 제한(초)")
+
+
+class SuppressionConfig(BaseModel):
+    """오탐 억제 3계층 설정.
+
+    계층 1: 소스 라인 주석 ``# sentinel:ignore <rule>`` (구문 상수, 설정 불필요)
+    계층 2: 워크스페이스 루트의 ``.sentinelignore`` 경로/값 패턴 파일
+    계층 3: 이 allowlist (정책 YAML 또는 ``sentinel.allowlist.yaml`` 파일)
+    """
+
+    ignore_comment: bool = Field(
+        default=True,
+        description="계층 1 — '# sentinel:ignore <rule>' 라인 주석 억제 활성화",
+    )
+    ignore_file: str = Field(
+        default=".sentinelignore",
+        description="계층 2 — 워크스페이스 루트 기준 suppress 파일명",
+    )
+    allowlist_file: str = Field(
+        default="sentinel.allowlist.yaml",
+        description="계층 3 — 정책과 분리된 allowlist 파일명 (워크스페이스 루트)",
+    )
+    allow_patterns: list[str] = Field(
+        default_factory=list,
+        description="계층 3 — 억제 규칙 {rule, path?, value?, reason?}",
+    )
 
 
 class StaticScanConfig(BaseModel):

@@ -17,12 +17,11 @@
 ## 2. 실행 환경
 
 - 개발은 프로젝트 루트 기준 **절대경로**로 실행하세요. 홈 전개(`~`)나 파일 단위 인자가 아니라
-  스캔 대상은 항상 **디렉토리 경로**입니다 (`sentinel scan /srv/govail`, `sentinel scan .`).
+  스캔 대상은 항상 **디렉토리 경로**입니다 (`sentinel scan /srv/my-project`, `sentinel scan .`).
 - 의존성 설치: `make setup` (venv) 또는 `pip install -e ".[dev]"`.
   CI는 `setuptools>=69` + `--no-build-isolation`을 사용하므로 서브패키지 누락이 나면
   빌드 격리 여부를 먼저 확인하세요.
 - 테스트·CI에서는 항상 `DEFAULT_LLM_PROVIDER=mock`로 외부 LLM 호출 없이 실행합니다.
-  프로덕션 기본값은 `govail`(Govail Gateway 경유)입니다.
 
 ## 3. 보안 & 기밀
 

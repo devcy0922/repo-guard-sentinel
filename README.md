@@ -26,7 +26,7 @@
 | 1. 정적 | `EntropyScanner` | 패턴에 없는 고엔트로피 문자열 (Shannon entropy) |
 | 1. 정적 | `NetworkScanner` | 사내/ RFC-1918 IP, 내부 호스트명 노출 |
 | 1. 정적 | `AssetRegistryScanner` | 등록한 내부 자산명·토큰 블랙리스트 정확 일치 |
-| 2. 문맥 | LLM (`govail` / openai / ollama / mock) | 오탐 판정, 사내 유출 여부 판단, 수정 지침 생성 |
+| 2. 문맥 | LLM (openai / ollama / mock) | 오탐 판정, 사내 유출 여부 판단, 수정 지침 생성 |
 
 > 상세 설계는 **[docs/architecture.md](docs/architecture.md)** 참조.
 
@@ -64,14 +64,14 @@ make docker-up      # 또는: uvicorn sentinel.main:app --port 8300
 
 ### 3) 스캔 실행 — 경로는 항상 디렉토리 자체로 지정
 
-> ⚠️ `~/srv/govail`처럼 **집으로 전개되는 경로 표기나 파일 하나를 넘기지 말고**,
+> ⚠️ `~/my-project`처럼 **집으로 전개되는 경로 표기나 파일 하나를 넘기지 말고**,
 > 스캔할 **디렉토리 절대경로**(`__dir__` 형식)를 그대로 지정하세요.
 > Sentinel은 워크스페이스 루트를 기준으로 정책 파일·자산 등록부를 찾고 상대 경로를 리포트합니다.
 
 ```bash
 # CLI 클라이언트 (client/sentinel) — 기본값은 현재 디렉토리 "."
 sentinel scan .                  # 지금 위치한 프로젝트 루트 스캔
-sentinel scan /srv/govail        # 명시적 디렉토리 절대경로
+sentinel scan /srv/my-project     # 명시적 디렉토리 절대경로
 sentinel scan ./my-project       # 상대 디렉토리
 
 # git diff 기반 (PR 게이트가 쓰는 방식)
@@ -84,7 +84,7 @@ API 직접 호출:
 curl -X POST http://localhost:8300/api/v1/scan \
   -H "Authorization: Bearer $SENTINEL_API_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"workspace": "/srv/govail", "mode": "full", "auto_fix": true}'
+  -d '{"workspace": "/srv/my-project", "mode": "full", "auto_fix": true}'
 ```
 
 ### 4) PR 게이트 붙이기 (GitHub Actions)
@@ -125,7 +125,7 @@ make smoke         # 헬스체크 한 방
 
 ```bash
 DEFAULT_LLM_PROVIDER=mock      # 테스트·CI 기본 (외부 호출 없음)
-DEFAULT_LLM_PROVIDER=govail    # 프로덕션 권장 (Govail Gateway 경유)
+DEFAULT_LLM_PROVIDER=openai    # 외부 LLM API 사용
 ```
 
 ## 문서

@@ -42,7 +42,7 @@ AI 에이전트 산출물을 검증하는 파이프라인의 구조와 데이터
 | `sentinel/core/` | `config.py`(env 설정), `models.py`(정책 YAML 스키마), `policy.py`, `diff_parser.py`, `workspace.py`, `result.py`(Severity/Verdict) |
 | `sentinel/scanners/` | Layer 1 스캐너들. `base.py`의 `BaseScanner` 공통 인터페이스, `__init__.py`가 기본 등록·`run_static_scans()` |
 | `sentinel/analyzers/` | Layer 2 LLM 분석 프롬프트·판정 로직 |
-| `sentinel/providers/` | LLM 어댑터: `mock`(기본) / `govail`(게이트웨이) / `openai` — `base.py` 공통 |
+| `sentinel/providers/` | LLM 어댑터: `mock`(기본) / `openai` — `base.py` 공통 |
 | `sentinel/agents/` | LangGraph 검증 그래프 (`compile_agent_graph`) |
 | `sentinel/feedback/` | `AgentFormatter` — 위반 목록 → 에이전트 실행 가능 수정 지침 |
 | `client/` | bash CLI 래퍼(`sentinel`) + 설치 스크립트. 서버와 무관하게 curl로 API 호출 |
@@ -91,5 +91,4 @@ GitHub Actions: ci.yml(린트/테스트/gitleaks) · pr-gate.yml(verdict 게이�
 ## 6. 확장 지점
 
 - **새 스캐너**: `BaseScanner` 상속 → `scanners/__init__.py::_get_default_scanners()` 등록 → 정책 YAML에 설정 섹션.
-- **새 LLM 프로바이더**: `providers/base.py` 인터페이스 구현 → `providers/__init__.py` 팩토리 등록.
-- **비동기/배치**: `/scan/diff`는 이미 `task_id`를 반환; Temporal 워커(Phase 2)가 같은 파이프라인을 재사용한다.
+- **새 LLM 프로바이더**: `providers/base.py` 인터페이스 구현 → `providers/__init__.py` 팩토리 등록.- **비동기/배치**: `/scan/diff`는 이미 `task_id`를 반환; Temporal 워커(Phase 2)가 같은 파이프라인을 재사용한다.
