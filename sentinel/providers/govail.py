@@ -33,7 +33,7 @@ class GovailProvider(BaseLLMProvider):
         """Govail 프로바이더를 초기화합니다.
 
         Args:
-            gateway_url: Govail 게이트웨이 기본 URL (예: http://app-host.local:8080/v1).
+            gateway_url: Govail 게이트웨이 기본 URL (예: https://api.govail.cloud/v1).
             api_key: 게이트웨이 인증용 API 키.
             model: 사용할 모델 별칭 (기본값: "fast").
             timeout: HTTP 요청 타임아웃 (초).

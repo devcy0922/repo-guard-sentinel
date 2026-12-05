@@ -57,3 +57,5 @@ data/
 # 임시 산출물
 temp_output.txt
 run_tests.py
+
+mutagen.yml.lock

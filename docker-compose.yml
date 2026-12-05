@@ -50,7 +50,7 @@ services:
     env_file:
       - .env
     environment:
-      - TEMPORAL_HOST=${TEMPORAL_HOST:-app-host.local:7233}
+      - TEMPORAL_HOST=${TEMPORAL_HOST:-localhost:7233}
     restart: unless-stopped
     networks:
       - sentinel-net
