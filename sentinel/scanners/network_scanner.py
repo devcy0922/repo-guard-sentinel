@@ -26,9 +26,7 @@ _RE_PRIVATE_IP = re.compile(
 )
 
 # 호스트명 추출 (FQDN 스타일)
-_RE_HOSTNAME = re.compile(
-    r"\b([a-zA-Z][a-zA-Z0-9\-]*(?:\.[a-zA-Z][a-zA-Z0-9\-]*)+)\b"
-)
+_RE_HOSTNAME = re.compile(r"\b([a-zA-Z][a-zA-Z0-9\-]*(?:\.[a-zA-Z][a-zA-Z0-9\-]*)+)\b")
 
 # 주석 내 "예시:" 등의 컨텍스트 패턴
 _RE_EXAMPLE_CONTEXT = re.compile(
@@ -54,9 +52,7 @@ class NetworkScanner(BaseScanner):
 
     SCANNER_NAME = "network_scanner"
 
-    def scan(
-        self, changes: ChangeSet, config: PolicyConfig
-    ) -> list[Violation]:
+    def scan(self, changes: ChangeSet, config: PolicyConfig) -> list[Violation]:
         """변경된 파일의 추가 라인에서 사설 IP/내부 호스트명을 탐지한다.
 
         Args:

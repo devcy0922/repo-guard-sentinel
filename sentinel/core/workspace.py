@@ -10,7 +10,6 @@ from __future__ import annotations
 import fnmatch
 import logging
 from pathlib import Path
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +36,7 @@ def resolve_workspace(path: str) -> Path:
     # M1 Max 로컬 에디터 절대경로 -> 컨테이너 마운트 경로(/srv) 보정 매핑
     for prefix in ["/path/to/project/srv", "/Users/yooncy/srv"]:
         if path.startswith(prefix):
-            path = "/srv" + path[len(prefix):]
+            path = "/srv" + path[len(prefix) :]
             break
 
     resolved = Path(path).resolve()
@@ -51,7 +50,7 @@ def resolve_workspace(path: str) -> Path:
     return resolved
 
 
-def read_file_safe(path: Path, max_size: int = 1_000_000) -> Optional[str]:
+def read_file_safe(path: Path, max_size: int = 1_000_000) -> str | None:
     """파일을 안전하게 읽어 문자열로 반환합니다.
 
     파일 크기 제한을 적용하여 메모리 과다 사용을 방지합니다.
@@ -89,7 +88,7 @@ def read_file_safe(path: Path, max_size: int = 1_000_000) -> Optional[str]:
         return None
 
 
-def find_policy_file(workspace: Path) -> Optional[Path]:
+def find_policy_file(workspace: Path) -> Path | None:
     """워크스페이스에서 sentinel.yaml 정책 파일을 탐색합니다.
 
     워크스페이스 루트에서 sentinel.yaml 또는 sentinel.yml 파일을

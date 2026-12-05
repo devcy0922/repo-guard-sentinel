@@ -6,8 +6,6 @@ Docker Compose 등)를 검증합니다.
 
 from __future__ import annotations
 
-import pytest
-
 from sentinel.core.models import (
     ChangedFile,
     ChangedLine,
@@ -20,17 +18,14 @@ from sentinel.core.result import Severity
 from sentinel.scanners.network_scanner import NetworkScanner
 
 
-def _make_changeset(
-    lines: list[str], path: str = "config.py"
-) -> ChangeSet:
+def _make_changeset(lines: list[str], path: str = "config.py") -> ChangeSet:
     """테스트용 ChangeSet 헬퍼."""
     return ChangeSet(
         files=[
             ChangedFile(
                 path=path,
                 added_lines=[
-                    ChangedLine(line_number=i + 1, content=line)
-                    for i, line in enumerate(lines)
+                    ChangedLine(line_number=i + 1, content=line) for i, line in enumerate(lines)
                 ],
             )
         ]
@@ -52,7 +47,7 @@ class TestNetworkScannerPrivateIP:
 
     def test_detect_192_168_ip(self) -> None:
         """192.168.x.x 대역 사설 IP를 탐지한다."""
-        changes = _make_changeset(["DB_HOST = '192.0.2.1'"])
+        changes = _make_changeset(["DB_HOST = '192.168.1.10'"])
         violations = self.scanner.scan(changes, self.config)
         assert len(violations) >= 1
         assert violations[0].rule_id == "NET-001"
@@ -60,19 +55,19 @@ class TestNetworkScannerPrivateIP:
 
     def test_detect_10_x_ip(self) -> None:
         """10.x.x.x 대역 사설 IP를 탐지한다."""
-        changes = _make_changeset(["server = '192.0.2.1'"])
+        changes = _make_changeset(["server = '10.20.30.40'"])
         violations = self.scanner.scan(changes, self.config)
         assert len(violations) >= 1
 
     def test_detect_172_16_ip(self) -> None:
         """172.16-31.x.x 대역 사설 IP를 탐지한다."""
-        changes = _make_changeset(["addr = '192.0.2.1'"])
+        changes = _make_changeset(["addr = '172.16.0.5'"])
         violations = self.scanner.scan(changes, self.config)
         assert len(violations) >= 1
 
     def test_detect_ip_with_port(self) -> None:
         """포트가 포함된 사설 IP를 탐지한다."""
-        changes = _make_changeset(["url = 'http://192.0.2.1:8080'"])
+        changes = _make_changeset(["url = 'http://192.168.0.1:8080'"])
         violations = self.scanner.scan(changes, self.config)
         assert len(violations) >= 1
 
@@ -87,13 +82,9 @@ class TestNetworkScannerPrivateIP:
     def test_allow_whitelisted_ip_placeholder(self) -> None:
         """화이트리스트에 등록된 10.0.0.x 패턴은 허용한다."""
         config = PolicyConfig(
-            static=StaticScanConfig(
-                network=NetworkConfig(
-                    allow_patterns=["10.0.0.*"]
-                )
-            )
+            static=StaticScanConfig(network=NetworkConfig(allow_patterns=["10.0.0.*"]))
         )
-        changes = _make_changeset(["example_ip = '192.0.2.1'"])
+        changes = _make_changeset(["example_ip = '10.0.0.5'"])
         violations = self.scanner.scan(changes, config)
         ip_violations = [v for v in violations if v.rule_id == "NET-001"]
         assert len(ip_violations) == 0
@@ -119,9 +110,7 @@ class TestNetworkScannerHostname:
         )
         changes = _make_changeset(["host = 'db-server.internal'"])
         violations = self.scanner.scan(changes, config)
-        hostname_violations = [
-            v for v in violations if v.rule_id == "NET-002"
-        ]
+        hostname_violations = [v for v in violations if v.rule_id == "NET-002"]
         assert len(hostname_violations) >= 1
 
     def test_detect_shared_prefix_hostname(self) -> None:
@@ -134,33 +123,23 @@ class TestNetworkScannerHostname:
                 )
             )
         )
-        changes = _make_changeset(
-            ["temporal_host = 'shared-temporal.company.io'"]
-        )
+        changes = _make_changeset(["temporal_host = 'shared-temporal.company.io'"])
         violations = self.scanner.scan(changes, config)
-        hostname_violations = [
-            v for v in violations if v.rule_id == "NET-002"
-        ]
+        hostname_violations = [v for v in violations if v.rule_id == "NET-002"]
         assert len(hostname_violations) >= 1
 
     def test_allow_example_com(self) -> None:
         """example.com은 화이트리스트로 허용한다."""
         changes = _make_changeset(["url = 'https://example.com/api'"])
         violations = self.scanner.scan(changes, self.config)
-        hostname_violations = [
-            v for v in violations if v.rule_id == "NET-002"
-        ]
+        hostname_violations = [v for v in violations if v.rule_id == "NET-002"]
         assert len(hostname_violations) == 0
 
     def test_allow_app_host_local(self) -> None:
         """app-host.local은 기본 화이트리스트에 포함된다."""
-        changes = _make_changeset(
-            ["TEMPORAL_HOST = 'app-host.local:7233'"]
-        )
+        changes = _make_changeset(["TEMPORAL_HOST = 'app-host.local:7233'"])
         violations = self.scanner.scan(changes, self.config)
-        hostname_violations = [
-            v for v in violations if v.rule_id == "NET-002"
-        ]
+        hostname_violations = [v for v in violations if v.rule_id == "NET-002"]
         assert len(hostname_violations) == 0
 
 
@@ -184,9 +163,7 @@ class TestNetworkScannerSpecialCases:
 
     def test_example_context_ip_allowed(self) -> None:
         """주석 내 '예시:' 뒤의 IP는 허용한다."""
-        changes = _make_changeset(
-            ["# 예시: 192.0.2.1에 연결합니다"]
-        )
+        changes = _make_changeset(["# 예시: 192.0.2.1에 연결합니다"])
         violations = self.scanner.scan(changes, self.config)
         ip_violations = [v for v in violations if v.rule_id == "NET-001"]
         assert len(ip_violations) == 0
@@ -199,19 +176,19 @@ class TestNetworkScannerSpecialCases:
         )
         violations = self.scanner.scan(changes, self.config)
         docker_violations = [
-            v
-            for v in violations
-            if v.rule_id == "NET-001" and "172" in (v.current_value or "")
+            v for v in violations if v.rule_id == "NET-001" and "172" in (v.current_value or "")
         ]
         if docker_violations:
             assert docker_violations[0].severity == Severity.info
 
     def test_normal_code_no_violations(self) -> None:
         """일반 코드에서는 네트워크 위반이 발생하지 않는다."""
-        changes = _make_changeset([
-            "def process_data():",
-            "    return result + 1",
-            'name = "hello_world"',
-        ])
+        changes = _make_changeset(
+            [
+                "def process_data():",
+                "    return result + 1",
+                'name = "hello_world"',
+            ]
+        )
         violations = self.scanner.scan(changes, self.config)
         assert len(violations) == 0

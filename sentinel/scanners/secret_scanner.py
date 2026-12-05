@@ -91,9 +91,7 @@ class SecretScanner(BaseScanner):
 
     SCANNER_NAME = "secret_scanner"
 
-    def scan(
-        self, changes: ChangeSet, config: PolicyConfig
-    ) -> list[Violation]:
+    def scan(self, changes: ChangeSet, config: PolicyConfig) -> list[Violation]:
         """변경된 파일의 추가 라인에서 시크릿 패턴을 탐지한다.
 
         Args:
@@ -153,9 +151,7 @@ class SecretScanner(BaseScanner):
             compiled.append((sp.name, re.compile(sp.pattern), sp.severity))
 
         # 사용자 정의 추가 패턴
-        for idx, extra_pattern in enumerate(
-            config.static.secrets.patterns, start=1
-        ):
+        for idx, extra_pattern in enumerate(config.static.secrets.patterns, start=1):
             compiled.append(
                 (
                     f"사용자 정의 패턴 #{idx}",

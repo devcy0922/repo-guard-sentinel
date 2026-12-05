@@ -87,9 +87,7 @@ class MockProvider(BaseLLMProvider):
             JSON 형식의 mock 응답 문자열.
         """
         # 모든 메시지 내용을 합쳐서 키워드 검색
-        combined_text = " ".join(
-            msg.get("content", "") for msg in messages
-        ).lower()
+        combined_text = " ".join(msg.get("content", "") for msg in messages).lower()
 
         logger.debug("Mock 프로바이더 입력 분석 중 (길이: %d)", len(combined_text))
 

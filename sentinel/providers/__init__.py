@@ -4,13 +4,13 @@
 통합 인터페이스를 제공합니다.
 """
 
-from typing import Optional
+from sentinel.core.config import get_settings
 from sentinel.providers.base import BaseLLMProvider
 from sentinel.providers.govail import GovailProvider
 from sentinel.providers.mock import MockProvider
-from sentinel.core.config import get_settings
 
-def get_llm_provider(provider_name: Optional[str] = None) -> BaseLLMProvider:
+
+def get_llm_provider(provider_name: str | None = None) -> BaseLLMProvider:
     """지정된 프로바이더명에 기반하여 LLM 프로바이더 인스턴스를 생성 및 반환합니다.
 
     Args:
@@ -26,8 +26,8 @@ def get_llm_provider(provider_name: Optional[str] = None) -> BaseLLMProvider:
         return GovailProvider(
             gateway_url=settings.GOVAIL_GATEWAY_URL,
             api_key=settings.GOVAIL_API_KEY or "mock-key",
-            model=settings.GOVAIL_REVIEW_MODEL
+            model=settings.GOVAIL_REVIEW_MODEL,
         )
-    
+
     # 기본은 MockProvider
     return MockProvider()

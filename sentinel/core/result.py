@@ -7,13 +7,12 @@
 
 from __future__ import annotations
 
-from enum import Enum
-from typing import Optional
+from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
 
-class Severity(str, Enum):
+class Severity(StrEnum):
     """위반 심각도 수준.
 
     Attributes:
@@ -29,7 +28,7 @@ class Severity(str, Enum):
     info = "info"
 
 
-class Verdict(str, Enum):
+class Verdict(StrEnum):
     """최종 판정 결과.
 
     Attributes:
@@ -62,10 +61,10 @@ class Violation(BaseModel):
     severity: Severity
     title: str
     file: str
-    line: Optional[int] = None
+    line: int | None = None
     current_value: str
     reason: str
-    rule_id: Optional[str] = None
+    rule_id: str | None = None
     source: str = "static"
 
 
@@ -170,7 +169,7 @@ class ScanResult(BaseModel):
         Args:
             severity: 새로 추가된 위반의 심각도.
         """
-        _VERDICT_PRIORITY = {Verdict.safe: 0, Verdict.warn: 1, Verdict.block: 2}
+        _verdict_priority = {Verdict.safe: 0, Verdict.warn: 1, Verdict.block: 2}
 
         if severity == Severity.high:
             new_verdict = Verdict.block
@@ -180,5 +179,5 @@ class ScanResult(BaseModel):
             # low, info는 판정에 영향을 주지 않음
             return
 
-        if _VERDICT_PRIORITY[new_verdict] > _VERDICT_PRIORITY[self.verdict]:
+        if _verdict_priority[new_verdict] > _verdict_priority[self.verdict]:
             self.verdict = new_verdict

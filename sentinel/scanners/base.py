@@ -21,9 +21,7 @@ class BaseScanner(ABC):
     """
 
     @abstractmethod
-    def scan(
-        self, changes: ChangeSet, config: PolicyConfig
-    ) -> list[Violation]:
+    def scan(self, changes: ChangeSet, config: PolicyConfig) -> list[Violation]:
         """변경 집합을 스캔하여 위반 사항 목록을 반환한다.
 
         Args:
@@ -35,9 +33,7 @@ class BaseScanner(ABC):
         """
         ...
 
-    def _is_in_allow_list(
-        self, value: str, allow_patterns: list[str]
-    ) -> bool:
+    def _is_in_allow_list(self, value: str, allow_patterns: list[str]) -> bool:
         """값이 허용 목록(화이트리스트) 패턴에 매칭되는지 확인한다.
 
         glob 스타일 패턴 매칭(``fnmatch``)을 사용합니다.
@@ -49,7 +45,4 @@ class BaseScanner(ABC):
         Returns:
             매칭되는 패턴이 하나라도 있으면 True.
         """
-        for pattern in allow_patterns:
-            if fnmatch.fnmatch(value, pattern):
-                return True
-        return False
+        return any(fnmatch.fnmatch(value, pattern) for pattern in allow_patterns)

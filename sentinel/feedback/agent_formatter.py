@@ -9,12 +9,11 @@ API 응답(ScanResponse)으로의 변환은 endpoints.py에서 수행합니다.
 
 from __future__ import annotations
 
-import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
-from sentinel.core.result import FixSuggestion, ScanResult, Severity, Violation
+from sentinel.core.result import ScanResult, Severity
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +98,7 @@ def format_as_markdown(result: ScanResult) -> str:
     Returns:
         마크다운 리포트 문자열.
     """
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    now = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
 
     lines: list[str] = [
         "# 🛡️ Repository Guard Sentinel — 스캔 리포트",
@@ -156,8 +155,7 @@ def format_as_markdown(result: ScanResult) -> str:
         lines.append("|------|-----|--------|--------|")
         for fix in result.fixes:
             lines.append(
-                f"| `{fix.file}` | {fix.line} "
-                f"| `{fix.current_value}` | `{fix.suggested_value}` |"
+                f"| `{fix.file}` | {fix.line} | `{fix.current_value}` | `{fix.suggested_value}` |"
             )
         lines.append("")
 
@@ -178,7 +176,7 @@ def format_as_json(result: ScanResult) -> dict[str, Any]:
     """
     return {
         "verdict": result.verdict.value,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "violations": [
             {
                 "severity": v.severity.value,

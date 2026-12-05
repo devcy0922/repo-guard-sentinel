@@ -23,8 +23,7 @@ def _make_changeset(lines: list[str], path: str = "app.py") -> ChangeSet:
             ChangedFile(
                 path=path,
                 added_lines=[
-                    ChangedLine(line_number=i + 1, content=line)
-                    for i, line in enumerate(lines)
+                    ChangedLine(line_number=i + 1, content=line) for i, line in enumerate(lines)
                 ],
             )
         ]
@@ -111,9 +110,7 @@ class TestEntropyScannerExclusions:
 
     def test_skip_import_statements(self) -> None:
         """import 문은 건너뛴다."""
-        changes = _make_changeset(
-            ["from cryptography.hazmat.primitives import hashes"]
-        )
+        changes = _make_changeset(["from cryptography.hazmat.primitives import hashes"])
         violations = self.scanner.scan(changes, self.config)
         assert len(violations) == 0
 
@@ -151,11 +148,13 @@ class TestEntropyScannerExclusions:
 
     def test_normal_code_no_violations(self) -> None:
         """일반 코드에서는 위반이 발생하지 않는다."""
-        changes = _make_changeset([
-            "def calculate(x, y):",
-            "    return x + y",
-            "result = calculate(10, 20)",
-        ])
+        changes = _make_changeset(
+            [
+                "def calculate(x, y):",
+                "    return x + y",
+                "result = calculate(10, 20)",
+            ]
+        )
         violations = self.scanner.scan(changes, self.config)
         assert len(violations) == 0
 

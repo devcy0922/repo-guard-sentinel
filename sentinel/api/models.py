@@ -3,10 +3,9 @@
 Sentinel API의 모든 요청 바디 및 응답 모델을 정의합니다.
 """
 
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel, Field
-
 
 # ──────────────────────────────────────────────
 # 요청 스키마
@@ -19,15 +18,15 @@ class ScanRequest(BaseModel):
     workspace 경로 또는 diff 텍스트 중 하나 이상을 제공해야 합니다.
     """
 
-    workspace: Optional[str] = Field(
+    workspace: str | None = Field(
         default=None,
         description="스캔 대상 워크스페이스 경로 (로컬 파일시스템)",
     )
-    diff: Optional[str] = Field(
+    diff: str | None = Field(
         default=None,
         description="직접 전달할 diff 텍스트 (git diff 출력)",
     )
-    repo: Optional[str] = Field(
+    repo: str | None = Field(
         default=None,
         description="레포지토리 식별자 (예: org/repo-name)",
     )
@@ -39,11 +38,11 @@ class ScanRequest(BaseModel):
         default=True,
         description="위반 발견 시 자동 수정안 생성 여부",
     )
-    policy_override: Optional[dict] = Field(
+    policy_override: dict | None = Field(
         default=None,
         description="기본 정책을 오버라이드할 정책 딕셔너리",
     )
-    design_docs: Optional[list[str]] = Field(
+    design_docs: list[str] | None = Field(
         default=None,
         description="설계문서 내용 직접 전달 (LLM 컨텍스트에 포함)",
     )
@@ -59,18 +58,18 @@ class ViolationDetail(BaseModel):
 
     rule: str = Field(description="위반된 규칙 식별자")
     severity: str = Field(description="심각도: critical, warning, info")
-    file: Optional[str] = Field(default=None, description="위반 파일 경로")
-    line: Optional[int] = Field(default=None, description="위반 줄 번호")
+    file: str | None = Field(default=None, description="위반 파일 경로")
+    line: int | None = Field(default=None, description="위반 줄 번호")
     description: str = Field(description="위반 설명")
-    suggestion: Optional[str] = Field(default=None, description="수정 제안")
+    suggestion: str | None = Field(default=None, description="수정 제안")
 
 
 class FixSuggestion(BaseModel):
     """자동 수정 제안."""
 
     file: str = Field(description="수정 대상 파일")
-    line: Optional[int] = Field(default=None, description="수정 대상 줄")
-    original: Optional[str] = Field(default=None, description="원본 코드")
+    line: int | None = Field(default=None, description="수정 대상 줄")
+    original: str | None = Field(default=None, description="원본 코드")
     replacement: str = Field(description="대체 코드 또는 수정 지시")
     reason: str = Field(description="수정 사유")
 
@@ -96,7 +95,7 @@ class ScanResponse(BaseModel):
         default_factory=list,
         description="발견된 위반 사항 목록",
     )
-    fixes: Optional[list[FixSuggestion]] = Field(
+    fixes: list[FixSuggestion] | None = Field(
         default=None,
         description="자동 수정 제안 목록 (auto_fix 활성화 시)",
     )

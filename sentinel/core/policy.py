@@ -12,7 +12,6 @@ import logging
 import os
 import re
 from pathlib import Path
-from typing import Optional
 
 import yaml
 from pydantic import BaseModel, Field
@@ -98,11 +97,12 @@ class AssetsPolicy(BaseModel):
     내부 자산 목록 파일 경로를 지정합니다.
     """
 
-    file: Optional[str] = None
+    file: str | None = None
 
 
 class EntropyPolicy(BaseModel):
     """엔트로피 검사 정책."""
+
     enabled: bool = True
     hex_threshold: float = 3.0
     base64_threshold: float = 4.5
@@ -111,8 +111,9 @@ class EntropyPolicy(BaseModel):
 
 class AssetRegistryPolicy(BaseModel):
     """자산 레지스트리 검사 정책."""
+
     enabled: bool = True
-    registry_path: Optional[str] = "config/assets/internal_assets.yaml"
+    registry_path: str | None = "config/assets/internal_assets.yaml"
 
 
 class StaticPolicy(BaseModel):
@@ -135,7 +136,7 @@ class LlmPolicy(BaseModel):
     """
 
     enabled: bool = False
-    provider: Optional[str] = None
+    provider: str | None = None
 
 
 class LogicAnalysisPolicy(BaseModel):
@@ -227,9 +228,7 @@ def load_policy(
     policy_path = Path(workspace) / policy_filename
 
     if not policy_path.exists():
-        logger.info(
-            "정책 파일을 찾을 수 없습니다: %s — 기본 정책을 사용합니다.", policy_path
-        )
+        logger.info("정책 파일을 찾을 수 없습니다: %s — 기본 정책을 사용합니다.", policy_path)
         return PolicyConfig()
 
     try:

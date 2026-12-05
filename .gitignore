@@ -53,3 +53,7 @@ data/
 
 # 에이전트 로컬 지침 (사내 전용)
 agents/
+
+# �ӽ� ���⹰
+temp_output.txt
+run_tests.py

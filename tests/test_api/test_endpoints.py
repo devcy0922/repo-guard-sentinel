@@ -1,7 +1,7 @@
-"""Sentinel API 엔드포인트 통합 및 단위 테스트.
-"""
+"""Sentinel API 엔드포인트 통합 및 단위 테스트."""
 
 from fastapi.testclient import TestClient
+
 from sentinel.main import app
 
 client = TestClient(app)
@@ -45,8 +45,7 @@ def test_scan_diff_no_violations():
     )
 
     response = client.post(
-        "/api/v1/scan/diff",
-        json={"diff": normal_diff, "mode": "static", "auto_fix": True}
+        "/api/v1/scan/diff", json={"diff": normal_diff, "mode": "static", "auto_fix": True}
     )
     assert response.status_code == 200
     data = response.json()
@@ -66,13 +65,12 @@ def test_scan_diff_with_violations():
         "+++ b/config.py\n"
         "@@ -1,1 +1,3 @@\n"
         " # config file\n"
-        "+API_KEY = \"abcd1234efgh5678ijkl9012\"\n"
-        "+SERVER_IP = \"192.0.2.1\"\n"
+        '+API_KEY = "abcd1234efgh5678ijkl9012"\n'
+        '+SERVER_IP = "192.168.0.100"\n'
     )
 
     response = client.post(
-        "/api/v1/scan/diff",
-        json={"diff": violation_diff, "mode": "static", "auto_fix": True}
+        "/api/v1/scan/diff", json={"diff": violation_diff, "mode": "static", "auto_fix": True}
     )
     assert response.status_code == 200
     data = response.json()
@@ -90,4 +88,6 @@ def test_scan_diff_with_violations():
 
     # 리포트 체크
     assert "report" in data
-    assert "위반 사항" in data["report"] or "차단됨" in data["report"] or "Sentinel" in data["report"]
+    assert (
+        "위반 사항" in data["report"] or "차단됨" in data["report"] or "Sentinel" in data["report"]
+    )

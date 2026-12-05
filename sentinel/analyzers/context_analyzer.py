@@ -1,10 +1,9 @@
-"""ContextAnalyzer — LLM 기반 문맥 분석을 통한 오탐(False Positive) 제거.
-"""
+"""ContextAnalyzer — LLM 기반 문맥 분석을 통한 오탐(False Positive) 제거."""
 
 import json
 import logging
-from typing import Optional
-from sentinel.core.result import Violation, Severity
+
+from sentinel.core.result import Severity, Violation
 from sentinel.providers import get_llm_provider
 from sentinel.providers.base import BaseLLMProvider
 
@@ -14,7 +13,7 @@ logger = logging.getLogger(__name__)
 class ContextAnalyzer:
     """LLM을 활용하여 정적 분석 결과의 오탐 여부를 검증하는 분석기."""
 
-    def __init__(self, provider: Optional[BaseLLMProvider] = None) -> None:
+    def __init__(self, provider: BaseLLMProvider | None = None) -> None:
         self.provider = provider or get_llm_provider()
 
     async def analyze(

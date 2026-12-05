@@ -13,6 +13,7 @@ from sentinel.core.result import Violation
 from sentinel.scanners.asset_registry import AssetScanner
 from sentinel.scanners.base import BaseScanner
 from sentinel.scanners.entropy_scanner import EntropyScanner
+from sentinel.scanners.gitleaks_runner import GitleaksRunner
 from sentinel.scanners.network_scanner import NetworkScanner
 from sentinel.scanners.secret_scanner import SecretScanner
 
@@ -26,7 +27,8 @@ def _get_default_scanners() -> list[BaseScanner]:
         순차 실행할 스캐너 인스턴스 리스트.
     """
     return [
-        SecretScanner(),
+        GitleaksRunner(),  # 업계 표준 엔진 (설치 시 우선)
+        SecretScanner(),  # regex 백업 + 커스텀 패턴
         NetworkScanner(),
         EntropyScanner(),
         AssetScanner(),
@@ -58,9 +60,7 @@ def run_static_scans(
     all_violations: list[Violation] = []
 
     for scanner in scanners:
-        scanner_name = getattr(
-            scanner, "SCANNER_NAME", scanner.__class__.__name__
-        )
+        scanner_name = getattr(scanner, "SCANNER_NAME", scanner.__class__.__name__)
         try:
             logger.debug("스캐너 실행 시작: %s", scanner_name)
             violations = scanner.scan(changes, config)
@@ -87,6 +87,7 @@ def run_static_scans(
 __all__ = [
     "run_static_scans",
     "BaseScanner",
+    "GitleaksRunner",
     "SecretScanner",
     "NetworkScanner",
     "EntropyScanner",

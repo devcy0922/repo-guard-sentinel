@@ -56,9 +56,7 @@ _RE_UUID = re.compile(
 )
 
 # Git이 submodule/gitlink 상태를 표현할 때 생성하는 고정 문법.
-_RE_GITLINK_COMMIT_LINE = re.compile(
-    r"^Subproject commit [0-9a-f]{40}(?:-dirty)?$"
-)
+_RE_GITLINK_COMMIT_LINE = re.compile(r"^Subproject commit [0-9a-f]{40}(?:-dirty)?$")
 
 
 class EntropyScanner(BaseScanner):
@@ -80,9 +78,7 @@ class EntropyScanner(BaseScanner):
 
     SCANNER_NAME = "entropy_scanner"
 
-    def scan(
-        self, changes: ChangeSet, config: PolicyConfig
-    ) -> list[Violation]:
+    def scan(self, changes: ChangeSet, config: PolicyConfig) -> list[Violation]:
         """변경된 파일의 추가 라인에서 고엔트로피 문자열을 탐지한다.
 
         Args:
@@ -190,15 +186,10 @@ class EntropyScanner(BaseScanner):
             건너뛰어야 하면 True.
         """
         stripped = content.strip()
-        return bool(
-            _RE_IMPORT.match(content)
-            or _RE_GITLINK_COMMIT_LINE.fullmatch(stripped)
-        )
+        return bool(_RE_IMPORT.match(content) or _RE_GITLINK_COMMIT_LINE.fullmatch(stripped))
 
     @staticmethod
-    def _is_excluded_token(
-        content: str, token: str, token_start: int
-    ) -> bool:
+    def _is_excluded_token(content: str, token: str, token_start: int) -> bool:
         """토큰이 제외 대상인지 확인한다.
 
         Args:

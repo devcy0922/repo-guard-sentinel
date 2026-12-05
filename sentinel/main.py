@@ -7,8 +7,8 @@ AI 코딩 에이전트의 결과물에서 사내 기밀 유출 및 설계 위반
 import logging
 import os
 import time
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -70,9 +70,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("🛡️  Repository Guard Sentinel v%s 시작", __version__)
     logger.info("   LLM 프로바이더: %s", DEFAULT_LLM_PROVIDER)
     logger.info("   포트: %d", SENTINEL_PORT)
-    logger.info(
-        "   인증: %s", "활성화" if SENTINEL_API_TOKEN else "비활성화 (개발 모드)"
-    )
+    logger.info("   인증: %s", "활성화" if SENTINEL_API_TOKEN else "비활성화 (개발 모드)")
     logger.info("=" * 60)
 
     # TODO: LLM 프로바이더 인스턴스 생성 및 앱 state에 저장
@@ -187,11 +185,11 @@ async def prometheus_metrics() -> PlainTextResponse:
     lines = [
         "# HELP sentinel_requests_total 전체 요청 수",
         "# TYPE sentinel_requests_total counter",
-        f'sentinel_requests_total {_metrics["requests_total"]}',
+        f"sentinel_requests_total {_metrics['requests_total']}",
         "",
         "# HELP sentinel_scan_requests_total 스캔 요청 수",
         "# TYPE sentinel_scan_requests_total counter",
-        f'sentinel_scan_requests_total {_metrics["scan_requests_total"]}',
+        f"sentinel_scan_requests_total {_metrics['scan_requests_total']}",
         "",
         "# HELP sentinel_scan_verdicts_total 판정별 스캔 결과",
         "# TYPE sentinel_scan_verdicts_total counter",
@@ -236,4 +234,3 @@ if __name__ == "__main__":
         reload=True,
         log_level=LOG_LEVEL.lower(),
     )
-

@@ -1,0 +1,64 @@
+name: PR Gate (Sentinel scan)
+
+# 이 저장소自身の PR을 Sentinel로 검증하는 게이트 데모.
+# 다른 리포에 배포할 때는 아래 환경변수만 설정하면 된다:
+#   SENTINEL_URL      - Sentinel API 주소
+#   SENTINEL_API_TOKEN - Bearer 토큰 (repository secret)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  sentinel-gate:
+    name: Sentinel verdict gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build diff and scan via Sentinel API
+        id: scan
+        env:
+          SENTINEL_URL: ${{ vars.SENTINEL_URL }}
+          SENTINEL_API_TOKEN: ${{ secrets.SENTINEL_API_TOKEN }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch origin "${BASE_REF}" --depth=200
+          DIFF=$(git diff "origin/${BASE_REF}...HEAD")
+          if [ -z "$DIFF" ]; then
+            echo "verdict=safe" >> "$GITHUB_OUTPUT"
+            echo "No diff to scan."
+            exit 0
+          fi
+          RESP=$(curl -sf -X POST "${SENTINEL_URL}/api/v1/scan/diff" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer ${SENTINEL_API_TOKEN}" \
+            -d "$(jq -n --arg diff "$DIFF" '{diff: $diff, mode: "static"}')")
+          VERDICT=$(echo "$RESP" | jq -r '.verdict')
+          echo "verdict=${VERDICT}" >> "$GITHUB_OUTPUT"
+          echo "$RESP" | jq -r '.report' > sentinel_report.md
+          cat sentinel_report.md
+
+      - name: Comment verdict on PR
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let body = '### 🛡 Sentinel gate\n\nverdict: **${{ steps.scan.outputs.verdict }}**';
+            try {
+              const report = fs.readFileSync('sentinel_report.md', 'utf8');
+              if (report.trim()) body += '\n\n' + report;
+            } catch (e) { /* no report */ }
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body,
+            });
+
+      - name: Fail on block verdict
+        if: steps.scan.outputs.verdict == 'block'
+        run: |
+          echo "Sentinel blocked this PR (high-severity violations found)."
+          exit 1

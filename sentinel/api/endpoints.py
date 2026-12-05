@@ -7,26 +7,30 @@
 import logging
 import time
 from pathlib import Path
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 
+from sentinel.agents import compile_agent_graph
 from sentinel.api.models import (
     AsyncScanResponse,
-    FixSuggestion as ApiFixSuggestion,
     ScanRequest,
     ScanResponse,
-    ScanStats as ApiScanStats,
     ViolationDetail,
 )
+from sentinel.api.models import (
+    FixSuggestion as ApiFixSuggestion,
+)
+from sentinel.api.models import (
+    ScanStats as ApiScanStats,
+)
+from sentinel.core.diff_parser import ChangeSet, get_workspace_diff, parse_diff
+from sentinel.core.policy import PolicyConfig, load_policy
+from sentinel.core.result import FixSuggestion as CoreFixSuggestion
+from sentinel.core.result import ScanResult, Severity, Violation
 from sentinel.core.workspace import resolve_workspace
-from sentinel.core.policy import load_policy, PolicyConfig
-from sentinel.core.diff_parser import parse_diff, get_workspace_diff, ChangeSet
-from sentinel.scanners import run_static_scans
 from sentinel.feedback.agent_formatter import format_for_agent
-from sentinel.core.result import ScanResult, Violation, FixSuggestion as CoreFixSuggestion, Severity
-from sentinel.agents import compile_agent_graph
+from sentinel.scanners import run_static_scans
 
 logger = logging.getLogger(__name__)
 
@@ -75,13 +79,13 @@ async def scan_code(request: ScanRequest) -> ScanResponse:
             raise HTTPException(
                 status_code=404,
                 detail=str(exc),
-            )
+            ) from exc
         except Exception as exc:
             logger.exception("워크스페이스 로드 중 오류 발생: %s", exc)
             raise HTTPException(
                 status_code=500,
                 detail=f"워크스페이스 로드 실패: {exc}",
-            )
+            ) from exc
     else:
         # diff 텍스트 모드
         changes = parse_diff(diff_text)
@@ -92,7 +96,11 @@ async def scan_code(request: ScanRequest) -> ScanResponse:
             policy_dict = policy.model_dump()
             # 간단한 딕셔너리 업데이트 병합
             for key, val in request.policy_override.items():
-                if isinstance(val, dict) and key in policy_dict and isinstance(policy_dict[key], dict):
+                if (
+                    isinstance(val, dict)
+                    and key in policy_dict
+                    and isinstance(policy_dict[key], dict)
+                ):
                     policy_dict[key].update(val)
                 else:
                     policy_dict[key] = val
@@ -101,7 +109,7 @@ async def scan_code(request: ScanRequest) -> ScanResponse:
             raise HTTPException(
                 status_code=422,
                 detail=f"정책 오버라이드 형식이 유효하지 않습니다: {exc}",
-            )
+            ) from exc
 
     violations: list[Violation] = []
     fixes: list[CoreFixSuggestion] = []
@@ -110,9 +118,8 @@ async def scan_code(request: ScanRequest) -> ScanResponse:
     files_scanned_count = len(changes.files) if changes.files else 0
 
     # 지능형 기능(LLM 또는 로직 분석)이 활성화되어 있고, 요청 모드가 llm 또는 full인 경우 LangGraph 사용
-    use_agent_graph = (
-        request.mode in ("llm", "full")
-        and (policy.llm.enabled or policy.logic_analysis.enabled)
+    use_agent_graph = request.mode in ("llm", "full") and (
+        policy.llm.enabled or policy.logic_analysis.enabled
     )
 
     if use_agent_graph:
@@ -142,7 +149,9 @@ async def scan_code(request: ScanRequest) -> ScanResponse:
             fixes = final_state.get("fixes", [])
             verdict = final_state.get("verdict", "safe")
             report = final_state.get("report", "")
-            files_scanned_count = final_state.get("stats", {}).get("files_scanned", files_scanned_count)
+            files_scanned_count = final_state.get("stats", {}).get(
+                "files_scanned", files_scanned_count
+            )
         except Exception as exc:
             logger.exception(
                 "LangGraph 에이전트 그래프 실행 중 오류 발생, 정적 분석으로 폴백합니다: %s",

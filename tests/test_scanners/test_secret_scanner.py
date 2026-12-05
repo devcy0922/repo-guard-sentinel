@@ -24,8 +24,7 @@ def _make_changeset(lines: list[str], path: str = "app.py") -> ChangeSet:
             ChangedFile(
                 path=path,
                 added_lines=[
-                    ChangedLine(line_number=i + 1, content=line)
-                    for i, line in enumerate(lines)
+                    ChangedLine(line_number=i + 1, content=line) for i, line in enumerate(lines)
                 ],
             )
         ]
@@ -70,16 +69,12 @@ class TestSecretScanner:
         config = PolicyConfig(
             static=StaticScanConfig(
                 secrets=SecretPatternsConfig(
-                    patterns=[
-                        r"(?i)(token|secret)\s*[:=]\s*['\"][^'\"]{8,}['\"]"
-                    ]
+                    patterns=[r"(?i)(token|secret)\s*[:=]\s*['\"][^'\"]{8,}['\"]"]
                 )
             )
         )
         env_name = "GITHUB_" + "TOKEN"
-        changes = _make_changeset(
-            [f'{env_name}: "${{{env_name}:-}}"'], path="docker-compose.yml"
-        )
+        changes = _make_changeset([f'{env_name}: "${{{env_name}:-}}"'], path="docker-compose.yml")
 
         assert self.scanner.scan(changes, config) == []
 
@@ -109,9 +104,7 @@ class TestSecretScanner:
 
     def test_detect_generic_api_key(self) -> None:
         """일반 API 키 패턴을 탐지한다."""
-        changes = _make_changeset(
-            ["api_key = 'abcdefghij1234567890klmn'"]
-        )
+        changes = _make_changeset(["api_key = 'abcdefghij1234567890klmn'"])
         violations = self.scanner.scan(changes, self.config)
         assert len(violations) >= 1
 
@@ -139,9 +132,7 @@ class TestSecretScanner:
 
     def test_detect_private_key(self) -> None:
         """PEM 개인 키 헤더를 탐지한다."""
-        changes = _make_changeset(
-            ["-----BEGIN RSA PRIVATE KEY-----"]
-        )
+        changes = _make_changeset(["-----BEGIN RSA PRIVATE KEY-----"])
         violations = self.scanner.scan(changes, self.config)
         assert len(violations) >= 1
         assert violations[0].severity == Severity.high
@@ -150,9 +141,7 @@ class TestSecretScanner:
 
     def test_detect_password_assignment(self) -> None:
         """패스워드 할당 패턴을 탐지한다."""
-        changes = _make_changeset(
-            ["password = 'SuperSecret123!'"]
-        )
+        changes = _make_changeset(["password = 'SuperSecret123!'"])
         violations = self.scanner.scan(changes, self.config)
         assert len(violations) >= 1
 
@@ -160,12 +149,14 @@ class TestSecretScanner:
 
     def test_no_false_positive_normal_code(self) -> None:
         """일반 코드에서는 위반이 발생하지 않는다."""
-        changes = _make_changeset([
-            "def hello_world():",
-            '    return "Hello, World!"',
-            "x = 42",
-            "# 이것은 주석입니다",
-        ])
+        changes = _make_changeset(
+            [
+                "def hello_world():",
+                '    return "Hello, World!"',
+                "x = 42",
+                "# 이것은 주석입니다",
+            ]
+        )
         violations = self.scanner.scan(changes, self.config)
         assert len(violations) == 0
 
@@ -175,9 +166,7 @@ class TestSecretScanner:
         """사용자 정의 추가 패턴으로 탐지한다."""
         config = PolicyConfig(
             static=StaticScanConfig(
-                secrets=SecretPatternsConfig(
-                    patterns=[r"CUSTOM_TOKEN_[A-Z]{20,}"]
-                )
+                secrets=SecretPatternsConfig(patterns=[r"CUSTOM_TOKEN_[A-Z]{20,}"])
             )
         )
         token = "CUSTOM_TOKEN_" + "A" * 25
@@ -190,9 +179,7 @@ class TestSecretScanner:
 
     def test_matched_value_is_masked(self) -> None:
         """탐지된 값이 마스킹 처리되어 저장된다."""
-        changes = _make_changeset(
-            ["-----BEGIN PRIVATE KEY-----"]
-        )
+        changes = _make_changeset(["-----BEGIN PRIVATE KEY-----"])
         violations = self.scanner.scan(changes, self.config)
         assert len(violations) >= 1
         assert "***" in violations[0].current_value

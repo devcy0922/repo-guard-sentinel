@@ -8,7 +8,6 @@ pydantic-settings를 사용하여 환경변수와 .env 파일에서
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Optional
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -41,18 +40,18 @@ class SentinelSettings(BaseSettings):
 
     # ── 서비스 기본 설정 ──────────────────────────────────────
     SENTINEL_PORT: int = 8300
-    SENTINEL_API_TOKEN: Optional[str] = None
+    SENTINEL_API_TOKEN: str | None = None
 
     # ── LLM 프로바이더 설정 ──────────────────────────────────
     DEFAULT_LLM_PROVIDER: str = "mock"
 
     # Govail Gateway
-    GOVAIL_GATEWAY_URL: str = "http://app-host.local:8080/v1"
-    GOVAIL_API_KEY: Optional[str] = None
+    GOVAIL_GATEWAY_URL: str = "https://api.govail.cloud/v1"
+    GOVAIL_API_KEY: str | None = None
     GOVAIL_REVIEW_MODEL: str = "fast"
 
     # OpenAI
-    OPENAI_API_KEY: Optional[str] = None
+    OPENAI_API_KEY: str | None = None
     OPENAI_MODEL: str = "gpt-4o-mini"
 
     # Ollama

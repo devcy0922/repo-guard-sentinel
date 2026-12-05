@@ -1,10 +1,9 @@
-"""LogicAnalyzer — LLM 기반 설계/기획 가이드라인 정합성 검증 분석기.
-"""
+"""LogicAnalyzer — LLM 기반 설계/기획 가이드라인 정합성 검증 분석기."""
 
 import json
 import logging
-from typing import Optional
-from sentinel.core.result import Violation, Severity
+
+from sentinel.core.result import Severity, Violation
 from sentinel.providers import get_llm_provider
 from sentinel.providers.base import BaseLLMProvider
 
@@ -14,7 +13,7 @@ logger = logging.getLogger(__name__)
 class LogicAnalyzer:
     """설계 지침 및 비즈니스 로직 위반 사항을 LLM을 활용해 검증하는 분석기."""
 
-    def __init__(self, provider: Optional[BaseLLMProvider] = None) -> None:
+    def __init__(self, provider: BaseLLMProvider | None = None) -> None:
         self.provider = provider or get_llm_provider()
 
     async def analyze(
@@ -38,9 +37,7 @@ class LogicAnalyzer:
 
         # LLM 프로바이더 가용성 확인
         if not await self.provider.is_available():
-            logger.warning(
-                "LLM 프로바이더를 사용할 수 없습니다. 로직 검증을 스킵합니다."
-            )
+            logger.warning("LLM 프로바이더를 사용할 수 없습니다. 로직 검증을 스킵합니다.")
             return []
 
         try:

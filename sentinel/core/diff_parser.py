@@ -183,4 +183,4 @@ async def get_workspace_diff(workspace: str) -> ChangeSet:
 
     except FileNotFoundError:
         logger.error("git 실행 파일을 찾을 수 없습니다.")
-        raise RuntimeError("git 실행 파일을 찾을 수 없습니다.")
+        raise RuntimeError("git 실행 파일을 찾을 수 없습니다.") from None

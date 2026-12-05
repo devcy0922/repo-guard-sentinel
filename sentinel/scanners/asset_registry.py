@@ -6,10 +6,10 @@ YAML 파일에서 블랙리스트/화이트리스트를 로드하고,
 
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import re
 from pathlib import Path
-from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -116,16 +116,14 @@ class AssetRegistry(BaseModel):
 
         file_path = Path(path)
         if not file_path.exists():
-            raise FileNotFoundError(
-                f"자산 레지스트리 파일을 찾을 수 없습니다: {path}"
-            )
+            raise FileNotFoundError(f"자산 레지스트리 파일을 찾을 수 없습니다: {path}")
 
         with open(file_path, encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
 
         return cls(**data)
 
-    def check(self, value: str) -> Optional[str]:
+    def check(self, value: str) -> str | None:
         """값이 블랙리스트에 매칭되는지 확인한다.
 
         화이트리스트에 먼저 매칭되면 None을 반환합니다.
@@ -158,9 +156,7 @@ class AssetRegistry(BaseModel):
                 # 화이트리스트 패턴에 해당 용어가 포함된 경우 제외
                 is_whitelisted_context = False
                 for wp in self.whitelist_patterns:
-                    if term.lower() in wp.lower() and fnmatch.fnmatch(
-                        value, wp
-                    ):
+                    if term.lower() in wp.lower() and fnmatch.fnmatch(value, wp):
                         is_whitelisted_context = True
                         break
                 if not is_whitelisted_context:
@@ -186,9 +182,7 @@ class AssetScanner(BaseScanner):
         """
         self._registry = registry or AssetRegistry()
 
-    def scan(
-        self, changes: ChangeSet, config: PolicyConfig
-    ) -> list[Violation]:
+    def scan(self, changes: ChangeSet, config: PolicyConfig) -> list[Violation]:
         """변경된 파일의 추가 라인에서 사내 자산 정보를 탐지한다.
 
         ``config.static.asset_registry.registry_path``가 설정되어 있으면
@@ -205,11 +199,9 @@ class AssetScanner(BaseScanner):
         registry = self._registry
         registry_path = config.static.asset_registry.registry_path
         if registry_path:
-            try:
-                registry = AssetRegistry.from_yaml(registry_path)
-            except (FileNotFoundError, ImportError):
+            with contextlib.suppress(FileNotFoundError, ImportError):
                 # 파일이 없거나 yaml 미설치 시 기본 레지스트리 사용
-                pass
+                registry = AssetRegistry.from_yaml(registry_path)
 
         violations: list[Violation] = []
 

@@ -1,8 +1,7 @@
-"""LangGraph 에이전트 그래프 통합 테스트.
-"""
+"""LangGraph 에이전트 그래프 통합 테스트."""
 
-from typing import Any
 import pytest
+
 from sentinel.agents import compile_agent_graph
 from sentinel.core.policy import PolicyConfig
 from sentinel.core.result import Severity
@@ -20,8 +19,8 @@ async def test_agent_graph_static_mode():
         "+++ b/config.py\n"
         "@@ -1,1 +1,3 @@\n"
         " # config file\n"
-        "+API_KEY = \"abcd1234efgh5678ijkl9012\"\n"
-        "+SERVER_IP = \"192.0.2.1\"\n"
+        '+API_KEY = "abcd1234efgh5678ijkl9012"\n'
+        '+SERVER_IP = "192.168.0.100"\n'
     )
 
     policy = PolicyConfig()

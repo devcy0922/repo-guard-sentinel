@@ -6,10 +6,7 @@ PolicyConfig: 정적 스캔 정책 설정을 표현.
 
 from __future__ import annotations
 
-from typing import Optional
-
 from pydantic import BaseModel, Field
-
 
 # ──────────────────────────────────────────────
 # ChangeSet 관련 모델
@@ -27,20 +24,14 @@ class ChangedFile(BaseModel):
     """변경된 단일 파일."""
 
     path: str = Field(..., description="파일 경로 (레포 루트 기준 상대경로)")
-    added_lines: list[ChangedLine] = Field(
-        default_factory=list, description="추가된 라인 목록"
-    )
-    deleted_lines: list[ChangedLine] = Field(
-        default_factory=list, description="삭제된 라인 목록"
-    )
+    added_lines: list[ChangedLine] = Field(default_factory=list, description="추가된 라인 목록")
+    deleted_lines: list[ChangedLine] = Field(default_factory=list, description="삭제된 라인 목록")
 
 
 class ChangeSet(BaseModel):
     """PR 또는 커밋의 전체 변경 집합."""
 
-    files: list[ChangedFile] = Field(
-        default_factory=list, description="변경된 파일 목록"
-    )
+    files: list[ChangedFile] = Field(default_factory=list, description="변경된 파일 목록")
 
 
 # ──────────────────────────────────────────────
@@ -95,15 +86,22 @@ class EntropyConfig(BaseModel):
 class AssetRegistryConfig(BaseModel):
     """자산 레지스트리 설정."""
 
-    registry_path: Optional[str] = Field(
-        None, description="자산 레지스트리 YAML 파일 경로"
-    )
+    registry_path: str | None = Field(None, description="자산 레지스트리 YAML 파일 경로")
+
+
+class GitleaksConfig(BaseModel):
+    """gitleaks 래퍼 스캐너 설정."""
+
+    enabled: bool = Field(default=True, description="gitleaks 우선 사용 여부")
+    binary: str = Field(default="gitleaks", description="gitleaks 바이너리 경로/이름")
+    timeout_s: int = Field(default=30, description="실행 시간 제한(초)")
 
 
 class StaticScanConfig(BaseModel):
     """정적 스캔 전체 설정."""
 
     secrets: SecretPatternsConfig = Field(default_factory=SecretPatternsConfig)
+    gitleaks: GitleaksConfig = Field(default_factory=GitleaksConfig)
     network: NetworkConfig = Field(default_factory=NetworkConfig)
     entropy: EntropyConfig = Field(default_factory=EntropyConfig)
     asset_registry: AssetRegistryConfig = Field(default_factory=AssetRegistryConfig)
